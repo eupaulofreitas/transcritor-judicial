@@ -3,18 +3,22 @@
  * Enforces size limits, explicit MIME allowlists, and safe file extension resolution.
  */
 
-export const DEFAULT_MAX_UPLOAD_SIZE_MB = 2048; // 2 GB
+export const DEFAULT_MAX_UPLOAD_SIZE_MB = 1024; // 1 GB
 export const BYTES_PER_MB = 1024 * 1024;
 
-export function getMaxUploadSizeBytes(): number {
+export function getMaxUploadSizeMb(): number {
   const envMb = process.env.MAX_UPLOAD_SIZE_MB;
   if (envMb) {
     const parsed = parseInt(envMb, 10);
     if (!isNaN(parsed) && parsed > 0) {
-      return parsed * BYTES_PER_MB;
+      return parsed;
     }
   }
-  return DEFAULT_MAX_UPLOAD_SIZE_MB * BYTES_PER_MB;
+  return DEFAULT_MAX_UPLOAD_SIZE_MB;
+}
+
+export function getMaxUploadSizeBytes(): number {
+  return getMaxUploadSizeMb() * BYTES_PER_MB;
 }
 
 export const ALLOWED_AUDIO_MIME_TYPES = [

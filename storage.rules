@@ -2,16 +2,12 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Deny all access by default
+    // Strictly deny all direct client-side access by default.
+    // Media uploads are orchestrated via authenticated GCS Resumable Upload sessions initiated
+    // exclusively by the server-side backend after validating the user's Firebase ID token.
+    // The bucket remains private and no direct client SDK access is allowed.
     match /{allPaths=**} {
       allow read, write: if false;
-    }
-
-    // User-isolated directory: owner only
-    // Even though the primary upload path uses backend Signed URLs V4,
-    // these rules provide layered defense-in-depth security.
-    match /users/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
 }

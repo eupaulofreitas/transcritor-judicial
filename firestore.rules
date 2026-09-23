@@ -2,39 +2,26 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Deny all access by default
+    // Deny all client-side access by default.
+    // In this architecture, all domain operations (transcriptions, upload sessions, audio metadata,
+    // queue ingestion, speaker blocks, and analyses) are strictly performed server-side through
+    // Next.js API Routes using Firebase Admin SDK with Application Default Credentials (ADC).
+    // The server backend strictly enforces ownership authorization: `authenticatedUid === transcription.userId`.
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // User profile documents: strictly owner only
+    // Optional user profile document if read directly by client SDK in future phases
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Transcriptions collection: owner only based on authenticated UID
+    // Domain collections remain explicitly denied for direct client SDK access
     match /transcriptions/{transcriptionId} {
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update: if request.auth != null &&
-                       resource.data.userId == request.auth.uid &&
-                       request.resource.data.userId == request.auth.uid;
-      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read, write: if false;
 
-      // Subcollections: speakers, blocks, analyses inherit parent document ownership
-      match /speakers/{speakerId} {
-        allow read, write: if request.auth != null &&
-          get(/databases/$(database)/documents/transcriptions/$(transcriptionId)).data.userId == request.auth.uid;
-      }
-
-      match /blocks/{blockId} {
-        allow read, write: if request.auth != null &&
-          get(/databases/$(database)/documents/transcriptions/$(transcriptionId)).data.userId == request.auth.uid;
-      }
-
-      match /analyses/{analysisId} {
-        allow read, write: if request.auth != null &&
-          get(/databases/$(database)/documents/transcriptions/$(transcriptionId)).data.userId == request.auth.uid;
+      match /{subcollection=**} {
+        allow read, write: if false;
       }
     }
   }

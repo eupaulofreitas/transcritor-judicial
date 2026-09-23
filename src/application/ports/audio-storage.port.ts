@@ -1,14 +1,16 @@
 import { AudioMetadata } from '@/domain/entities/transcription-job';
 
-export interface GenerateSignedUploadUrlParams {
+export interface GenerateResumableUploadSessionParams {
   userId: string;
   transcriptionId: string;
   originalFileName: string;
   mimeType: string;
+  fileSizeBytes: number;
+  origin?: string;
 }
 
-export interface SignedUploadUrlResult {
-  uploadUrl: string;
+export interface ResumableUploadSessionResult {
+  uploadUrl: string; // Resumable session URI returned to the client
   storageUri: string;
   expiresAt: Date;
 }
@@ -22,7 +24,14 @@ export interface StorageObjectMetadata {
 }
 
 export interface AudioStoragePort {
-  generateSignedUploadUrl(params: GenerateSignedUploadUrlParams): Promise<SignedUploadUrlResult>;
+  /**
+   * Initiates an authenticated resumable upload session on Google Cloud Storage.
+   * Returns a temporary session URI that allows the web client to stream large files
+   * directly to Cloud Storage with progress reporting and chunk resumption capabilities.
+   */
+  createResumableUploadSession(
+    params: GenerateResumableUploadSessionParams
+  ): Promise<ResumableUploadSessionResult>;
   verifyUploadedObject(storageUri: string): Promise<StorageObjectMetadata>;
   getAudioMetadata(storageUri: string): Promise<AudioMetadata>;
   deleteAudio(storageUri: string): Promise<void>;

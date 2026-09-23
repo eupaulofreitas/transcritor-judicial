@@ -85,26 +85,26 @@ describe('ConfirmUploadUseCase', () => {
     ).rejects.toThrow('Arquivo de mídia não encontrado no armazenamento.');
   });
 
-  it('should reject confirmation if physical object exceeds 2 GB limit', async () => {
-    // Simulate an object that physically exceeds 2 GB
+  it('should reject confirmation if physical object exceeds limit (default 1024 MB)', async () => {
+    // Simulate an object that physically exceeds limit
     audioStorage.simulateUpload(
       storageUri,
       Buffer.alloc(100), // mock buffer
       'audio/mpeg',
       'depoimento_real.mp3'
     );
-    // Artificially modify verified size to 2.2 GB
+    // Artificially modify verified size to 1025 MB
     const origVerify = audioStorage.verifyUploadedObject.bind(audioStorage);
     audioStorage.verifyUploadedObject = async (uri: string) => {
       const res = await origVerify(uri);
-      return { ...res, sizeBytes: 2.2 * 1024 * 1024 * 1024 };
+      return { ...res, sizeBytes: 1025 * 1024 * 1024 };
     };
 
     await expect(
       useCase.execute(ownerUserId, {
         transcriptionId: testJobId,
       })
-    ).rejects.toThrow('excede o limite máximo permitido de 2 GB');
+    ).rejects.toThrow('excede o limite máximo permitido de 1024 MB');
   });
 
   it('should reject confirmation if physical object has unauthorized MIME type', async () => {

@@ -22,7 +22,7 @@ src/
 │   ├── auth/                  # AuthContext (Web) e authenticateRequest (Server Middleware)
 │   ├── firebase/              # Firebase Client SDK e Firebase Admin SDK (ADC)
 │   ├── repositories/          # FirestoreTranscriptionRepository e InMemory fallback
-│   ├── storage/               # GCSAudioStorageAdapter (Signed URLs V4) e InMemory fallback
+│   ├── storage/               # GCSAudioStorageAdapter (Resumable Uploads) e InMemory fallback
 │   └── queue/                 # CloudTasksJobQueueAdapter (OIDC) e InMemory fallback
 ├── config/                    # Configurações de ambiente (env.ts) e limites de upload (upload-limits.ts)
 └── app/                       # Next.js App Router (UI Dashboard, AuthView e Route Handlers /api)
@@ -80,8 +80,11 @@ npx -y firebase-tools emulators:start
 
 ## 🔒 Diretrizes da Fase F0.2 (Firebase/GCP Foundation)
 - **Autenticação Multi-tenant**: Firebase Authentication no frontend e validação estrita de ID Token no backend.
-- **Autorização Compulsória**: Toda rota valida `authenticated uid === resource.userId`. Nenhuma rota aceita `userId` arbitrário do cliente.
-- **Armazenamento Privado (GCS)**: Arquivos são enviados diretamente pelo browser via Signed URLs V4 (15 min) para caminhos isolados `users/{uid}/...`.
-- **Verificação Pós-Upload**: Existência física, tamanho real (máx. 2 GB) e tipo MIME são verificados antes de avançar para `uploaded`.
-- **Carga Mínima no Cloud Tasks**: Fila assíncrona transporta apenas identificadores mínimos com nome determinístico para idempotência. Mídia nunca trafega pela fila.
+- **Autorização Compulsória**: Toda rota valida `authenticated uid === transcription.userId`. Nenhuma rota aceita `userId` arbitrário do cliente.
+- **Regras Deny-by-Default**: `storage.rules` e `firestore.rules` bloqueiam acesso direto do cliente às coleções e mídias de domínio. Toda operação é orquestrada server-side com Firebase Admin SDK (ADC).
+- **Armazenamento Privado com Upload Resumível (GCS)**: Arquivos são transmitidos diretamente pelo navegador via GCS Resumable Upload sessions iniciadas pelo backend. Suporte a progresso e retomada.
+- **Configuração de CORS**: Bucket privado configurado com `cors.json` (`gcloud storage buckets update gs://<BUCKET> --cors-file=cors.json`).
+- **Limite V1**: Padrão de 1 GB (`MAX_UPLOAD_SIZE_MB=1024`), configurável por ambiente e com suporte a até 2 GB.
+- **Verificação Pós-Upload**: Existência física, tamanho real e tipo MIME são validados antes de avançar para `uploaded`.
+- **Carga Mínima no Cloud Tasks**: Fila assíncrona transporta apenas identificadores mínimos com nome determinístico para idempotência. Mídia nunca trafega pela fila. Erro `ALREADY_EXISTS` é tratado como idempotência confirmada.
 - **Sem Chaves JSON Persistentes**: Uso exclusivo de Application Default Credentials (ADC) e variáveis públicas em ambiente cliente.

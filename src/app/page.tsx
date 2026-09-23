@@ -520,7 +520,7 @@ export default function DashboardPage() {
             Cloud Storage Privado
           </div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
-            Signed URLs V4 (máx. 2 GB)
+            Upload Resumível (1 GB, máx. 2 GB)
           </div>
         </div>
 
@@ -1320,7 +1320,7 @@ export default function DashboardPage() {
               {/* File Upload Selector */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
-                  Arquivo de Mídia (Áudio ou Vídeo, máx. 2 GB)
+                  Arquivo de Mídia (Áudio ou Vídeo, padrão 1 GB, máx. 2 GB)
                 </label>
                 <div
                   style={{
@@ -1339,8 +1339,8 @@ export default function DashboardPage() {
                     onChange={e => {
                       if (e.target.files && e.target.files[0]) {
                         const file = e.target.files[0];
-                        if (file.size > 2 * 1024 * 1024 * 1024) {
-                          setFormError('O arquivo selecionado excede o limite máximo permitido de 2 GB.');
+                        if (file.size > 1024 * 1024 * 1024) {
+                          setFormError('O arquivo selecionado excede o limite configurado de 1 GB.');
                           return;
                         }
                         setSelectedFile(file);

@@ -3,14 +3,14 @@ import { GCSAudioStorageAdapter } from '@/infrastructure/storage/gcs-audio-stora
 import { Storage } from '@google-cloud/storage';
 
 describe('GCSAudioStorageAdapter', () => {
-  it('should generate secure V4 signed upload URL and isolate paths under users/{uid}/transcriptions/{id}/original/', async () => {
+  it('should initiate secure Resumable Upload session and isolate paths under users/{uid}/transcriptions/{id}/original/', async () => {
     let capturedOptions: unknown = null;
     let capturedPath = '';
 
     const mockFile = {
-      getSignedUrl: vi.fn(async (options) => {
+      createResumableUpload: vi.fn(async (options) => {
         capturedOptions = options;
-        return ['https://storage.googleapis.com/test-bucket/signed-url?token=xyz'];
+        return ['https://storage.googleapis.com/upload/storage/v1/b/test-audio-bucket/o?uploadType=resumable&upload_id=xyz'];
       }),
     };
 
@@ -27,14 +27,15 @@ describe('GCSAudioStorageAdapter', () => {
 
     const adapter = new GCSAudioStorageAdapter('test-audio-bucket', mockStorage);
 
-    const result = await adapter.generateSignedUploadUrl({
+    const result = await adapter.createResumableUploadSession({
       userId: 'user-auth-55',
       transcriptionId: 'job-999',
       originalFileName: 'gravação_audiência_original.mp3',
       mimeType: 'audio/mpeg',
+      fileSizeBytes: 50 * 1024 * 1024,
     });
 
-    expect(result.uploadUrl).toBe('https://storage.googleapis.com/test-bucket/signed-url?token=xyz');
+    expect(result.uploadUrl).toBe('https://storage.googleapis.com/upload/storage/v1/b/test-audio-bucket/o?uploadType=resumable&upload_id=xyz');
     expect(result.storageUri).toContain('gs://test-audio-bucket/users/user-auth-55/transcriptions/job-999/original/');
     expect(result.storageUri).toContain('.mp3');
 
@@ -43,10 +44,11 @@ describe('GCSAudioStorageAdapter', () => {
     expect(capturedPath).not.toContain('audiência');
     expect(capturedPath.startsWith('users/user-auth-55/transcriptions/job-999/original/')).toBe(true);
 
-    const opts = capturedOptions as { version: string; action: string; contentType: string };
-    expect(opts.version).toBe('v4');
-    expect(opts.action).toBe('write');
-    expect(opts.contentType).toBe('audio/mpeg');
+    const opts = capturedOptions as { origin: string; metadata: { contentType: string; metadata: Record<string, string> } };
+    expect(opts.origin).toBe('*');
+    expect(opts.metadata.contentType).toBe('audio/mpeg');
+    expect(opts.metadata.metadata['user-id']).toBe('user-auth-55');
+    expect(opts.metadata.metadata['transcription-id']).toBe('job-999');
   });
 
   it('should verify uploaded object existence, size, and MIME from storage metadata', async () => {

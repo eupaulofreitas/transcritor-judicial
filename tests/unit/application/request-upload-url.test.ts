@@ -17,7 +17,7 @@ describe('RequestUploadUrlUseCase', () => {
     useCase = new RequestUploadUrlUseCase(repository, audioStorage);
   });
 
-  it('should successfully issue a signed upload URL for valid audio file and create job in uploading state', async () => {
+  it('should successfully issue a resumable upload session URI for valid audio file and create job in uploading state', async () => {
     const output = await useCase.execute(testUserId, {
       title: 'Audiência Inicial',
       type: 'hearing',
@@ -29,7 +29,7 @@ describe('RequestUploadUrlUseCase', () => {
 
     expect(output.transcriptionId).toBeDefined();
     expect(output.uploadUrl).toBeDefined();
-    expect(output.uploadUrl).toContain('mock_signed=true');
+    expect(output.uploadUrl).toContain('uploadType=resumable');
     expect(output.storageUri).toBeDefined();
     expect(output.expiresAt).toBeInstanceOf(Date);
 
@@ -81,8 +81,8 @@ describe('RequestUploadUrlUseCase', () => {
     }
   });
 
-  it('should reject declared file size exceeding 2 GB with ValidationError', async () => {
-    const oversizedBytes = 2.1 * 1024 * 1024 * 1024; // 2.1 GB
+  it('should reject declared file size exceeding limit (default 1024 MB) with ValidationError', async () => {
+    const oversizedBytes = 1025 * 1024 * 1024; // 1025 MB
 
     await expect(
       useCase.execute(testUserId, {

@@ -1,0 +1,24 @@
+[
+  {
+    "origin": [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "https://*.run.app",
+      "https://*.web.app",
+      "https://*.firebaseapp.com"
+    ],
+    "method": ["GET", "PUT", "POST", "HEAD", "OPTIONS"],
+    "responseHeader": [
+      "Content-Type",
+      "Access-Control-Allow-Origin",
+      "Location",
+      "Range",
+      "X-Goog-Resumable",
+      "X-Goog-Upload-URL",
+      "X-Goog-Upload-Status",
+      "X-Goog-Upload-Chunk-Granularity",
+      "X-Goog-Upload-Size-Received"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

@@ -12,7 +12,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from '@/domain/errors/domain-errors';
-import { isAllowedMimeType, validateUploadSize } from '@/config/upload-limits';
+import { isAllowedMimeType, validateUploadSize, getMaxUploadSizeMb } from '@/config/upload-limits';
 
 export class ConfirmUploadUseCase {
   constructor(
@@ -69,7 +69,8 @@ export class ConfirmUploadUseCase {
     }
 
     if (!validateUploadSize(objectMetadata.sizeBytes)) {
-      throw new ValidationError('O arquivo gravado no Cloud Storage excede o limite máximo permitido de 2 GB.');
+      const maxMb = getMaxUploadSizeMb();
+      throw new ValidationError(`O arquivo gravado no Cloud Storage excede o limite máximo permitido de ${maxMb} MB.`);
     }
 
     if (!isAllowedMimeType(objectMetadata.contentType)) {

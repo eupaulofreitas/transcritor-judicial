@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto';
 import {
   AudioStoragePort,
-  GenerateSignedUploadUrlParams,
-  SignedUploadUrlResult,
+  GenerateResumableUploadSessionParams,
+  ResumableUploadSessionResult,
   StorageObjectMetadata,
 } from '@/application/ports/audio-storage.port';
 import { AudioMetadata } from '@/domain/entities/transcription-job';
@@ -20,18 +20,18 @@ export class InMemoryAudioStorageAdapter implements AudioStoragePort {
   private readonly files: Map<string, MockStoredFile> = new Map();
   private readonly bucketName = 'in-memory-audio-bucket';
 
-  public async generateSignedUploadUrl(
-    params: GenerateSignedUploadUrlParams
-  ): Promise<SignedUploadUrlResult> {
+  public async createResumableUploadSession(
+    params: GenerateResumableUploadSessionParams
+  ): Promise<ResumableUploadSessionResult> {
     const extension = getSanitizedExtension(params.mimeType);
     const generatedFileName = `${randomUUID()}.${extension}`;
     const objectPath = `users/${params.userId}/transcriptions/${params.transcriptionId}/original/${generatedFileName}`;
     const storageUri = `gs://${this.bucketName}/${objectPath}`;
 
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     return {
-      uploadUrl: `https://storage.googleapis.com/${this.bucketName}/${objectPath}?mock_signed=true`,
+      uploadUrl: `https://storage.googleapis.com/upload/storage/v1/b/${this.bucketName}/o?uploadType=resumable&upload_id=mock-resumable-${params.transcriptionId}`,
       storageUri,
       expiresAt,
     };

@@ -7,7 +7,7 @@ import {
   RequestUploadUrlSchema,
 } from '@/domain/validation/transcription-schemas';
 import { ValidationError, UnauthorizedError } from '@/domain/errors/domain-errors';
-import { isAllowedMimeType, validateUploadSize } from '@/config/upload-limits';
+import { isAllowedMimeType, validateUploadSize, getMaxUploadSizeMb } from '@/config/upload-limits';
 
 export interface RequestUploadUrlResult {
   transcriptionId: string;
@@ -51,22 +51,24 @@ export class RequestUploadUrlUseCase {
       });
     }
 
-    // Validate declared file size (V1: <= 2 GB)
+    // Validate declared file size (V1: <= MAX_UPLOAD_SIZE_MB, default 1024 MB)
+    const maxMb = getMaxUploadSizeMb();
     if (!validateUploadSize(validData.fileSizeBytes)) {
-      throw new ValidationError('O tamanho do arquivo excede o limite máximo permitido de 2 GB.', {
-        fileSizeBytes: ['O tamanho máximo permitido para upload é de 2 GB (2048 MB).'],
+      throw new ValidationError(`O tamanho do arquivo excede o limite máximo permitido de ${maxMb} MB.`, {
+        fileSizeBytes: [`O tamanho máximo permitido para upload é de ${maxMb} MB.`],
       });
     }
 
     const transcriptionId = randomUUID();
     const now = new Date();
 
-    // Generate secure temporary Signed URL V4 directly to Google Cloud Storage
-    const signedUrlResult = await this.audioStorage.generateSignedUploadUrl({
+    // Generate secure temporary Resumable Upload session URI directly on Google Cloud Storage
+    const sessionResult = await this.audioStorage.createResumableUploadSession({
       userId,
       transcriptionId,
       originalFileName: validData.originalFileName,
       mimeType: validData.mimeType,
+      fileSizeBytes: validData.fileSizeBytes,
     });
 
     const job = new TranscriptionJob({
@@ -81,7 +83,7 @@ export class RequestUploadUrlUseCase {
         durationSeconds: 0,
         mimeType: validData.mimeType,
         fileSizeBytes: validData.fileSizeBytes,
-        storageUri: signedUrlResult.storageUri,
+        storageUri: sessionResult.storageUri,
         channels: 1,
         sampleRateHertz: 16000,
       },
@@ -97,9 +99,9 @@ export class RequestUploadUrlUseCase {
     return {
       transcriptionId,
       job: job.toJSON(),
-      uploadUrl: signedUrlResult.uploadUrl,
-      storageUri: signedUrlResult.storageUri,
-      expiresAt: signedUrlResult.expiresAt,
+      uploadUrl: sessionResult.uploadUrl,
+      storageUri: sessionResult.storageUri,
+      expiresAt: sessionResult.expiresAt,
     };
   }
 }

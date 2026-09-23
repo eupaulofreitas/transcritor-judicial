@@ -2,8 +2,8 @@ import { Storage } from '@google-cloud/storage';
 import { randomUUID } from 'crypto';
 import {
   AudioStoragePort,
-  GenerateSignedUploadUrlParams,
-  SignedUploadUrlResult,
+  GenerateResumableUploadSessionParams,
+  ResumableUploadSessionResult,
   StorageObjectMetadata,
 } from '@/application/ports/audio-storage.port';
 import { AudioMetadata } from '@/domain/entities/transcription-job';
@@ -21,9 +21,9 @@ export class GCSAudioStorageAdapter implements AudioStoragePort {
     this.storage = customStorage || new Storage();
   }
 
-  public async generateSignedUploadUrl(
-    params: GenerateSignedUploadUrlParams
-  ): Promise<SignedUploadUrlResult> {
+  public async createResumableUploadSession(
+    params: GenerateResumableUploadSessionParams
+  ): Promise<ResumableUploadSessionResult> {
     const extension = getSanitizedExtension(params.mimeType);
     const generatedFileName = `${randomUUID()}.${extension}`;
 
@@ -31,18 +31,18 @@ export class GCSAudioStorageAdapter implements AudioStoragePort {
     const objectPath = `users/${params.userId}/transcriptions/${params.transcriptionId}/original/${generatedFileName}`;
     const file = this.storage.bucket(this.bucketName).file(objectPath);
 
-    // 15 minutes expiration for V4 signed URL
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    // Resumable upload session URI expiration (GCS default is 1 week; tracking 24 hours)
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    const [uploadUrl] = await file.getSignedUrl({
-      version: 'v4',
-      action: 'write',
-      expires: expiresAt,
-      contentType: params.mimeType,
-      extensionHeaders: {
-        'x-goog-meta-original-name': encodeURIComponent(params.originalFileName),
-        'x-goog-meta-user-id': params.userId,
-        'x-goog-meta-transcription-id': params.transcriptionId,
+    const [uploadUrl] = await file.createResumableUpload({
+      origin: params.origin || '*',
+      metadata: {
+        contentType: params.mimeType,
+        metadata: {
+          'original-name': encodeURIComponent(params.originalFileName),
+          'user-id': params.userId,
+          'transcription-id': params.transcriptionId,
+        },
       },
     });
 
