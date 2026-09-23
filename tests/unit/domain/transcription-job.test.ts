@@ -6,6 +6,7 @@ describe('TranscriptionJob Entity', () => {
   function createTestJob() {
     return new TranscriptionJob({
       id: 'job-demo-01',
+      userId: 'user-test-01',
       title: 'Arquivo de demonstração 01',
       type: 'general',
       status: 'pending',
@@ -27,9 +28,31 @@ describe('TranscriptionJob Entity', () => {
   it('should initialize with correct properties', () => {
     const job = createTestJob();
     expect(job.id).toBe('job-demo-01');
+    expect(job.userId).toBe('user-test-01');
     expect(job.status).toBe('pending');
     expect(job.title).toBe('Arquivo de demonstração 01');
     expect(job.caseReference).toBe('REF-DEMO-01');
+  });
+
+  it('should throw an error when initialized without userId', () => {
+    expect(
+      () =>
+        new TranscriptionJob({
+          id: 'job-no-user',
+          userId: '',
+          title: 'Test Title',
+          type: 'general',
+          status: 'pending',
+          diarizationConfig: {
+            languageCode: 'pt-BR',
+            enableSpeakerDiarization: true,
+            minSpeakers: 1,
+            maxSpeakers: 2,
+          },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+    ).toThrow('O identificador de usuário (userId) é obrigatório.');
   });
 
   it('should allow valid status transitions', () => {

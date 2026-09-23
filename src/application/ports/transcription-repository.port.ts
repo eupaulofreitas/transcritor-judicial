@@ -2,6 +2,7 @@ import { TranscriptionJob } from '@/domain/entities/transcription-job';
 import { TranscriptionStatus, TranscriptionType } from '@/domain/enums/transcription-enums';
 
 export interface TranscriptionFilter {
+  userId?: string;
   status?: TranscriptionStatus;
   type?: TranscriptionType;
   search?: string;

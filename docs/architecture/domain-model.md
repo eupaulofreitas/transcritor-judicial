@@ -18,15 +18,16 @@ O motor de inteligência e diarização reconhece descontinuidades acústicas e 
 ### `TranscriptionJob` (Aggregate Root)
 Controla o ciclo de vida completo de uma sessão de transcrição:
 - `id`: UUID.
+- `userId`: **Identificador inequívoco do usuário proprietário (obrigatório)**. Garante o isolamento estrito multi-tenant.
 - `title`: Título descritivo definido pelo usuário.
 - `type`: Tipo descritivo de sessão (`general`, `hearing`, `deposition`, `meeting`, `interview`).
 - `status`: Máquina de estados finitos (`pending` → `uploading` → `uploaded` → `processing` → `completed` | `failed`).
 - `caseReference`: Campo textual livre e opcional para referência interna do usuário (sem validação ou obrigatoriedade de numeração processual/CNJ).
-- `audioMetadata`: Metadados técnicos do arquivo original (nome, duração, tamanho, taxa de amostragem, URI canônica de armazenamento).
+- `audioMetadata`: Metadados técnicos do arquivo original (nome, duração, tamanho real conferido, tipo MIME, URI canônica de armazenamento privado).
 - `diarizationConfig`: Parâmetros de reconhecimento (código de idioma `pt-BR`, mínimo e máximo de falantes esperados).
 - `result`: Objeto de resultado agregado quando concluído (`TranscriptionResult`).
-- `errorMessage`: Mensagem detalhada em caso de falha.
-- `createdAt` / `updatedAt`: Carimbos temporais.
+- `errorMessage`: Mensagem padronizada em caso de falha.
+- `createdAt` / `updatedAt`: Carimbos temporais auditáveis.
 
 ### `TranscriptSegment` (Value Object / Subentidade)
 Segmento contínuo de fala emitido por um único falante:
@@ -43,4 +44,17 @@ Segmento contínuo de fala emitido por um único falante:
 ---
 
 ## 3. Invariantes e Transições de Estado
-As transições são validadas de forma estrita no método `job.updateStatus(newStatus)`. Transições inválidas (por exemplo, de `pending` diretamente para `completed`) disparam `InvalidStateTransitionError`.
+
+As transições são validadas de forma estrita no método `job.updateStatus(newStatus)`. Transições inválidas disparam `InvalidStateTransitionError`:
+- `pending` → `uploading`, `failed`
+- `uploading` → `uploaded`, `failed`
+- `uploaded` → `processing`, `failed`
+- `processing` → `completed`, `failed`
+- `completed` → estado final imutável
+- `failed` → `pending`, `uploading`, `processing` (para reprocessamentos explícitos)
+
+---
+
+## 4. Multi-tenancy e Autorização no Domínio
+- **Invariante de Posse**: Toda operação de consulta, atualização ou exclusão de um `TranscriptionJob` exige que `authenticated uid === job.userId`.
+- Violações dessa regra disparam imediatamente `ForbiddenError`, impedindo que um usuário acesse ou modifique dados pertencentes a outro advogado ou escritório.

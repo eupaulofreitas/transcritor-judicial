@@ -2,9 +2,10 @@ import { TranscriptionJob } from '@/domain/entities/transcription-job';
 import { TranscriptionRepositoryPort } from '@/application/ports/transcription-repository.port';
 
 export async function seedInitialTranscriptions(
-  repository: TranscriptionRepositoryPort
+  repository: TranscriptionRepositoryPort,
+  userId: string = 'demo-user-001'
 ): Promise<void> {
-  const existing = await repository.findAll();
+  const existing = await repository.findAll({ userId });
   if (existing.total > 0) {
     return;
   }
@@ -12,6 +13,7 @@ export async function seedInitialTranscriptions(
   // Demonstração 01: Áudio Concluído com 2 falantes
   const demo01 = new TranscriptionJob({
     id: 'demo-job-0001-aaaa-bbbb-ccccdddd0001',
+    userId,
     title: 'Arquivo de demonstração 01',
     type: 'general',
     status: 'completed',
@@ -85,6 +87,7 @@ export async function seedInitialTranscriptions(
   // Demonstração 02: Áudio Curto com 1 falante
   const demo02 = new TranscriptionJob({
     id: 'demo-job-0002-aaaa-bbbb-ccccdddd0002',
+    userId,
     title: 'Arquivo de demonstração 02',
     type: 'interview',
     status: 'completed',
@@ -136,6 +139,7 @@ export async function seedInitialTranscriptions(
   // Demonstração 03: Processamento em andamento
   const demo03 = new TranscriptionJob({
     id: 'demo-job-0003-aaaa-bbbb-ccccdddd0003',
+    userId,
     title: 'Arquivo de demonstração 03',
     type: 'meeting',
     status: 'processing',

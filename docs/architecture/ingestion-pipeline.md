@@ -1,71 +1,76 @@
 # Pipeline de Ingestão e Processamento de Mídia: Legal Transcriber
 
-## 1. Visão Geral do Fluxo
+## 1. Visão Geral do Fluxo de Ingestão (F0.2)
 
 ```
-[Cliente Web] ──(Upload via Signed URL)──► [Google Cloud Storage (Canônico)]
-                                                        │
-                                                        ▼
-                                             [Worker de Processamento]
-                                             (FFmpeg Seguro & Normalização)
-                                                        │
-                                          ┌─────────────┴─────────────┐
-                                  (Duração <= 25m)            (Duração > 25m)
-                                          │                           │
-                                          ▼                           ▼
-                                    [Envio Direto]          [Chunking em Blocos de 25m]
-                                          │                           │
-                                          └─────────────┬─────────────┘
-                                                        │
-                                                        ▼
-                                            [Gemini 3.5 Transcribe]
-                                            (Modo Verbatim + Diarização)
-                                                        │
-                                                        ▼
-                                            [Stitching da Timeline Global]
-                                            (Preservação de Speakers Neutros)
-                                                        │
-                                                        ▼
-                                            [Resultado Consolidado & Notificação]
+[Cliente Web (Browser)]
+       │
+       │ 1. POST /api/transcriptions/upload/request (ID Token + Metadados Declarados)
+       ▼
+[Backend Next.js API]
+       │
+       │ 2. Valida MIME, Tamanho (máx 2 GB) e cria Job ('uploading')
+       │ 3. Gera Signed URL V4 efêmera (15 min) com caminho aleatório isolado
+       ▼
+[Google Cloud Storage (Canônico & Privado)]
+       ▲
+       │ 4. Browser envia mídia diretamente via PUT (Upload com Barra de Progresso)
+       │
+[Cliente Web (Browser)]
+       │
+       │ 5. POST /api/transcriptions/upload/confirm (transcriptionId)
+       ▼
+[Backend Next.js API]
+       │
+       │ 6. Inspeciona objeto físico no GCS (existência real, MIME e tamanho)
+       │ 7. Atualiza status para 'uploaded'
+       │ 8. Enfileira tarefa no Google Cloud Tasks (payload mínimo, sem mídia)
+       ▼
+[Google Cloud Tasks (Fila Assíncrona)]
+       │
+       │ 9. Disparo assíncrono idempotente via OIDC
+       ▼
+[Worker Privado Cloud Run] (Fase Futura: FFmpeg & Gemini 3.5 Transcribe)
 ```
 
 ---
 
-## 2. Decisões do Motor de Transcrição e Limites de Mídia
+## 2. Regras de Ingestão da V1
 
-### 2.1 Motor Planejado: `gemini-3.5-transcribe`
-- **Modo**: *Verbatim* estrito (reprodução literal da fala sem edições estéticas, omissões ou paráfrases).
-- **Recursos Obrigatórios**: Diarização de múltiplos falantes e carimbos de tempo (*timestamps*) por palavra e segmento.
+### 2.1 Restrições e Limites Centralizados
+- **Arquivo Único por Sessão**: Cada `TranscriptionJob` corresponde a uma mídia canônica.
+- **Tamanho Máximo Inicial**: 2 GB (2048 MB), configurável via variável de ambiente `MAX_UPLOAD_SIZE_MB` sem alteração de código.
+- **Mídias Aceitas**: Formatos de áudio (`audio/mpeg`, `audio/wav`, `audio/aac`, `audio/m4a`, `audio/ogg`, `audio/webm`, `audio/flac`) e vídeo (`video/mp4`, `video/quicktime`, `video/webm`, `video/x-matroska`, etc.).
+- **Allowlist Explícita**: A extensão do arquivo isoladamente nunca valida a mídia; apenas tipos MIME homologados são aceitos.
+- **Estrutura de Paths Segura**:
+  $$\text{users/}\{uid\}\text{/transcriptions/}\{transcriptionId\}\text{/original/}\{uuid\}.\{ext\}$$
+  O nome original informado pelo usuário nunca integra o path de armazenamento, sendo mantido exclusivamente como metadado do objeto.
 
-### 2.2 Limitações de Duração e Janela de Processamento
-- O motor `gemini-3.5-transcribe` limita requisições de áudio com diarização ativa e timestamps a **30 minutos**.
-- **Regra de Segmentação**: Qualquer mídia com duração superior a aproximadamente **25 a 28 minutos** é dividida em blocos menores (*chunks*) antes da submissão ao motor.
+### 2.2 Verificação Pós-Upload
+Antes de o pipeline avançar para `uploaded`, o backend invoca `verifyUploadedObject` no storage:
+1. O arquivo deve existir fisicamente no bucket privado;
+2. O tamanho real retornado pelo Cloud Storage não pode exceder o limite de 2 GB;
+3. O `Content-Type` real não pode divergir da allowlist autorizada.
 
 ---
 
-## 3. Diretrizes de Engenharia e Processamento
+## 3. Contrato da Fila Assíncrona (Google Cloud Tasks)
+- **Identificadores Mínimos**: A mensagem da tarefa transporta exclusivamente:
+  ```json
+  {
+    "transcriptionId": "uuid-da-sessao",
+    "userId": "uid-do-usuario",
+    "jobType": "hearing",
+    "version": "1.0"
+  }
+  ```
+- **Proibição Estrita de Mídia**: Dados binários ou codificados em base64 **nunca** trafegam pela fila.
+- **Idempotência**: O nome da tarefa no Cloud Tasks é determinístico (`transcribe-${transcriptionId}`), impedindo processamentos duplicados.
+- **Segurança de Execução**: Destino acionado via requisição HTTP autenticada por token OIDC da Service Account do invocador.
 
-### 3.1 Tratamento de Vídeo e Extração de Faixa de Áudio
-- Quando o arquivo ingerido for vídeo (`mp4`, `mkv`, `mov`, etc.), a faixa de áudio deve ser extraída previamente pelo worker.
-- O arquivo original enviado pelo usuário é mantido canônico e imutável no Google Cloud Storage (`GCS`).
+---
 
-### 3.2 Uso Autorizado do FFmpeg
-- O uso de `ffmpeg` é permitido exclusivamente no worker assíncrono para:
-  1. Extração da faixa de áudio a partir de arquivos de vídeo.
-  2. Normalização para áudio monocanal (`mono`), 16.000 Hz (`16kHz`), PCM 16-bit ou AAC otimizado.
-  3. Divisão segmentada (*chunking*) em intervalos de tempo sem perda de quadros.
-
-### 3.3 Recomposição da Timeline Global (*Timeline Stitching*)
-- Cada chunk processado retorna marcas temporais relativas ao início daquele arquivo parcial (`00:00.0` a `25:00.0`).
-- O worker converte matematicamente todos os timestamps locais para a **timeline global** do arquivo canônico:
-  $$\text{timestamp\_global} = \text{offset\_chunk} + \text{timestamp\_relativo}$$
-
-### 3.4 Descontinuidade de Speakers entre Chunks
-- A diarização de cada bloco opera de forma independente; portanto, os rótulos de falantes (ex.: `SPEAKER_00` do Bloco 1 e `SPEAKER_00` do Bloco 2) podem pertencer a pessoas distintas.
-- **Regra de Ouro**: O sistema **não** tenta reconciliar ou unificar falantes entre blocos por inferência probabilística. Cada bloco mantém seus identificadores técnicos explícitos.
-- O usuário tem a prerrogativa manual de renomear falantes e, futuramente, utilizar a ferramenta de mesclagem (*merge*) orientada por ação explícita.
-
-### 3.5 Idempotência e Resiliência
-- Cada etapa do pipeline deve ser idempotente:
-  - Verificação de hash de conteúdo (`sha256`) e chave de idempotência (`jobId + chunkIndex`).
-  - Em caso de falha de conexão ou reinicialização do worker, o processamento pode ser retomado a partir do último chunk não concluído sem duplicação de dados.
+## 4. Planejamento das Fases Futuras (F0.3+)
+- **FFmpeg Seguro**: Extração de áudio mono 16kHz e segmentação temporal em blocos de até 28 minutos.
+- **Gemini 3.5 Transcribe**: Transcrição fonética *verbatim* e diarização de múltiplos falantes neutros.
+- **Stitching da Timeline Global**: Recomposição temporal precisa de segmentos e palavras.

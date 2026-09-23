@@ -1,26 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  defaultTranscriptionRepository,
-} from '@/infrastructure/repositories/in-memory-transcription.repository';
+import { getTranscriptionRepository } from '@/infrastructure/adapters';
 import { GetTranscriptionJobUseCase } from '@/application/use-cases/get-transcription-job.use-case';
 import { UpdateSpeakerDisplayNameUseCase } from '@/application/use-cases/update-speaker-display-name.use-case';
-import { NotFoundError, ValidationError } from '@/domain/errors/domain-errors';
+import { authenticateRequest } from '@/infrastructure/auth/auth.middleware';
+import {
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '@/domain/errors/domain-errors';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: RouteContext
 ) {
   try {
+    const authUser = await authenticateRequest(request);
     const { id } = await context.params;
-    const useCase = new GetTranscriptionJobUseCase(defaultTranscriptionRepository);
-    const job = await useCase.execute(id);
+
+    const repository = getTranscriptionRepository();
+    const useCase = new GetTranscriptionJobUseCase(repository);
+    const job = await useCase.execute(authUser.uid, id);
 
     return NextResponse.json(job, { status: 200 });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     if (error instanceof NotFoundError) {
       return NextResponse.json({ error: error.message }, { status: 404 });
     }
@@ -37,13 +50,22 @@ export async function PATCH(
   context: RouteContext
 ) {
   try {
+    const authUser = await authenticateRequest(request);
     const { id } = await context.params;
     const body = await request.json();
-    const useCase = new UpdateSpeakerDisplayNameUseCase(defaultTranscriptionRepository);
-    const updated = await useCase.execute(id, body);
+
+    const repository = getTranscriptionRepository();
+    const useCase = new UpdateSpeakerDisplayNameUseCase(repository);
+    const updated = await useCase.execute(authUser.uid, id, body);
 
     return NextResponse.json(updated, { status: 200 });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     if (error instanceof NotFoundError) {
       return NextResponse.json({ error: error.message }, { status: 404 });
     }

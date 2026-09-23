@@ -4,15 +4,20 @@ import {
   UpdateSpeakerDisplayNameInput,
   UpdateSpeakerDisplayNameSchema,
 } from '@/domain/validation/transcription-schemas';
-import { NotFoundError, ValidationError } from '@/domain/errors/domain-errors';
+import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '@/domain/errors/domain-errors';
 
 export class UpdateSpeakerDisplayNameUseCase {
   constructor(private readonly repository: TranscriptionRepositoryPort) {}
 
   public async execute(
+    userId: string,
     jobId: string,
     input: UpdateSpeakerDisplayNameInput
   ): Promise<TranscriptionJobProps> {
+    if (!userId || !userId.trim()) {
+      throw new UnauthorizedError('Usuário não autenticado.');
+    }
+
     const parseResult = UpdateSpeakerDisplayNameSchema.safeParse(input);
     if (!parseResult.success) {
       const details: Record<string, string[]> = {};
@@ -27,6 +32,10 @@ export class UpdateSpeakerDisplayNameUseCase {
     const job = await this.repository.findById(jobId);
     if (!job) {
       throw new NotFoundError('TranscriptionJob', jobId);
+    }
+
+    if (job.userId !== userId) {
+      throw new ForbiddenError('Acesso negado: você não tem permissão para alterar este recurso.');
     }
 
     job.updateSpeakerDisplayName(

@@ -1,16 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  defaultTranscriptionRepository,
-} from '@/infrastructure/repositories/in-memory-transcription.repository';
+import { getTranscriptionRepository } from '@/infrastructure/adapters';
 import { seedInitialTranscriptions } from '@/infrastructure/repositories/seed-data';
 import { CreateTranscriptionJobUseCase } from '@/application/use-cases/create-transcription-job.use-case';
 import { ListTranscriptionJobsUseCase } from '@/application/use-cases/list-transcription-jobs.use-case';
-import { ValidationError } from '@/domain/errors/domain-errors';
+import { authenticateRequest } from '@/infrastructure/auth/auth.middleware';
+import { UnauthorizedError, ValidationError } from '@/domain/errors/domain-errors';
 import { TranscriptionStatus, TranscriptionType } from '@/domain/enums/transcription-enums';
 
 export async function GET(request: NextRequest) {
   try {
-    await seedInitialTranscriptions(defaultTranscriptionRepository);
+    const authUser = await authenticateRequest(request);
+    const repository = getTranscriptionRepository();
+
+    // In non-production, seed initial demo transcriptions for the user if repository is empty
+    if (process.env.NODE_ENV !== 'production') {
+      await seedInitialTranscriptions(repository, authUser.uid);
+    }
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') as TranscriptionStatus | null;
@@ -19,8 +24,8 @@ export async function GET(request: NextRequest) {
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 20;
     const offset = searchParams.get('offset') ? parseInt(searchParams.get('offset')!, 10) : 0;
 
-    const useCase = new ListTranscriptionJobsUseCase(defaultTranscriptionRepository);
-    const result = await useCase.execute({
+    const useCase = new ListTranscriptionJobsUseCase(repository);
+    const result = await useCase.execute(authUser.uid, {
       status: status || undefined,
       type: type || undefined,
       search,
@@ -30,6 +35,9 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
     console.error('Error in GET /api/transcriptions:', error);
     return NextResponse.json(
       { error: 'Erro interno ao listar transcrições.' },
@@ -40,12 +48,18 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const authUser = await authenticateRequest(request);
     const body = await request.json();
-    const useCase = new CreateTranscriptionJobUseCase(defaultTranscriptionRepository);
-    const created = await useCase.execute(body);
+
+    const repository = getTranscriptionRepository();
+    const useCase = new CreateTranscriptionJobUseCase(repository);
+    const created = await useCase.execute(authUser.uid, body);
 
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
     if (error instanceof ValidationError) {
       return NextResponse.json(
         { error: error.message, details: error.details },

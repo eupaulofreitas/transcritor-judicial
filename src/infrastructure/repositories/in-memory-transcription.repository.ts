@@ -19,6 +19,10 @@ export class InMemoryTranscriptionRepository implements TranscriptionRepositoryP
   public async findAll(filter?: TranscriptionFilter): Promise<{ items: TranscriptionJob[]; total: number }> {
     let items = Array.from(this.jobs.values());
 
+    if (filter?.userId) {
+      items = items.filter(j => j.userId === filter.userId);
+    }
+
     if (filter?.status) {
       items = items.filter(j => j.status === filter.status);
     }

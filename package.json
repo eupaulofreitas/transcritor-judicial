@@ -12,6 +12,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@google-cloud/storage": "^8.2.0",
+    "@google-cloud/tasks": "^7.1.1",
+    "firebase": "^12.19.0",
+    "firebase-admin": "^14.4.0",
     "lucide-react": "^1.47.0",
     "next": "16.3.6",
     "react": "19.2.8",

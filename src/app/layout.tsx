@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
+import { AuthProvider } from '@/infrastructure/auth/auth-context';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -15,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'Legal Transcriber Google | Transcrição e Diarização Jurídica',
   description:
-    'Plataforma inteligente para ingestão, transcrição fonética, diarização de oradores e análise semântica de atos processuais judiciais.',
+    'Plataforma inteligente para ingestão, transcrição fonética, diarização de oradores e análise de gravações para advogados e operadores do direito.',
 };
 
 export default function RootLayout({
@@ -25,7 +26,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body>{children}</body>
+      <body>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

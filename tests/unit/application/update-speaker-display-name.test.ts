@@ -2,20 +2,23 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { InMemoryTranscriptionRepository } from '@/infrastructure/repositories/in-memory-transcription.repository';
 import { UpdateSpeakerDisplayNameUseCase } from '@/application/use-cases/update-speaker-display-name.use-case';
 import { TranscriptionJob } from '@/domain/entities/transcription-job';
-import { NotFoundError } from '@/domain/errors/domain-errors';
+import { ForbiddenError, NotFoundError, UnauthorizedError } from '@/domain/errors/domain-errors';
 
 describe('UpdateSpeakerDisplayNameUseCase', () => {
   let repository: InMemoryTranscriptionRepository;
   let useCase: UpdateSpeakerDisplayNameUseCase;
+  const ownerUserId = 'user-owner-01';
+  const otherUserId = 'user-other-02';
 
   beforeEach(() => {
     repository = new InMemoryTranscriptionRepository();
     useCase = new UpdateSpeakerDisplayNameUseCase(repository);
   });
 
-  it('should update speaker display name on existing completed job', async () => {
-    const job = new TranscriptionJob({
-      id: 'job-demo-99',
+  function createSampleJob(jobId: string, userId: string = ownerUserId) {
+    return new TranscriptionJob({
+      id: jobId,
+      userId,
       title: 'Arquivo de demonstração 01',
       type: 'general',
       status: 'completed',
@@ -55,10 +58,13 @@ describe('UpdateSpeakerDisplayNameUseCase', () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+  }
 
+  it('should update speaker display name on existing completed job when caller is owner', async () => {
+    const job = createSampleJob('job-demo-99', ownerUserId);
     await repository.save(job);
 
-    const updated = await useCase.execute('job-demo-99', {
+    const updated = await useCase.execute(ownerUserId, 'job-demo-99', {
       speakerId: 'spk-01',
       displayName: 'Participante Alpha',
     });
@@ -67,12 +73,33 @@ describe('UpdateSpeakerDisplayNameUseCase', () => {
     expect(updated.result?.segments[0].displayName).toBe('Participante Alpha');
   });
 
+  it('should reject modification by another user with ForbiddenError', async () => {
+    const job = createSampleJob('job-demo-99', ownerUserId);
+    await repository.save(job);
+
+    await expect(
+      useCase.execute(otherUserId, 'job-demo-99', {
+        speakerId: 'spk-01',
+        displayName: 'Participante Inválido',
+      })
+    ).rejects.toThrow(ForbiddenError);
+  });
+
   it('should throw NotFoundError if job does not exist', async () => {
     await expect(
-      useCase.execute('non-existent-id', {
+      useCase.execute(ownerUserId, 'non-existent-id', {
         speakerId: 'spk-01',
         displayName: 'Participante Alpha',
       })
     ).rejects.toThrow(NotFoundError);
+  });
+
+  it('should throw UnauthorizedError if caller is not authenticated', async () => {
+    await expect(
+      useCase.execute('', 'job-demo-99', {
+        speakerId: 'spk-01',
+        displayName: 'Participante Alpha',
+      })
+    ).rejects.toThrow(UnauthorizedError);
   });
 });

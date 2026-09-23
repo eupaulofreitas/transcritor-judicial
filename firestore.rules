@@ -1,0 +1,41 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // User profile documents: strictly owner only
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Transcriptions collection: owner only based on authenticated UID
+    match /transcriptions/{transcriptionId} {
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow update: if request.auth != null &&
+                       resource.data.userId == request.auth.uid &&
+                       request.resource.data.userId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+
+      // Subcollections: speakers, blocks, analyses inherit parent document ownership
+      match /speakers/{speakerId} {
+        allow read, write: if request.auth != null &&
+          get(/databases/$(database)/documents/transcriptions/$(transcriptionId)).data.userId == request.auth.uid;
+      }
+
+      match /blocks/{blockId} {
+        allow read, write: if request.auth != null &&
+          get(/databases/$(database)/documents/transcriptions/$(transcriptionId)).data.userId == request.auth.uid;
+      }
+
+      match /analyses/{analysisId} {
+        allow read, write: if request.auth != null &&
+          get(/databases/$(database)/documents/transcriptions/$(transcriptionId)).data.userId == request.auth.uid;
+      }
+    }
+  }
+}

@@ -37,7 +37,35 @@ export const UpdateSpeakerDisplayNameSchema = z.object({
   displayName: z.string().trim().min(1, 'O nome de exibição não pode ser vazio').max(100),
 });
 
+export const RequestUploadUrlSchema = z.object({
+  title: z.string().trim().min(3, 'O título deve ter no mínimo 3 caracteres').max(200),
+  type: TranscriptionTypeSchema.default('general'),
+  caseReference: z
+    .string()
+    .trim()
+    .max(100, 'A referência identificadora pode ter no máximo 100 caracteres')
+    .optional()
+    .nullable(),
+  originalFileName: z.string().trim().min(1, 'O nome do arquivo é obrigatório').max(255),
+  mimeType: z.string().trim().min(1, 'O tipo MIME é obrigatório'),
+  fileSizeBytes: z.number().int().positive('O tamanho do arquivo deve ser positivo'),
+  diarizationConfig: DiarizationConfigSchema.optional().default({
+    languageCode: 'pt-BR',
+    enableSpeakerDiarization: true,
+    minSpeakers: 1,
+    maxSpeakers: 6,
+  }),
+});
+
+export const ConfirmUploadSchema = z.object({
+  transcriptionId: z.string().min(1, 'O identificador da transcrição é obrigatório'),
+});
+
 export type CreateTranscriptionJobInput = z.input<typeof CreateTranscriptionJobSchema>;
 export type CreateTranscriptionJobOutput = z.output<typeof CreateTranscriptionJobSchema>;
 export type UpdateSpeakerDisplayNameInput = z.input<typeof UpdateSpeakerDisplayNameSchema>;
 export type UpdateSpeakerDisplayNameOutput = z.output<typeof UpdateSpeakerDisplayNameSchema>;
+export type RequestUploadUrlInput = z.input<typeof RequestUploadUrlSchema>;
+export type RequestUploadUrlOutput = z.output<typeof RequestUploadUrlSchema>;
+export type ConfirmUploadInput = z.input<typeof ConfirmUploadSchema>;
+export type ConfirmUploadOutput = z.output<typeof ConfirmUploadSchema>;

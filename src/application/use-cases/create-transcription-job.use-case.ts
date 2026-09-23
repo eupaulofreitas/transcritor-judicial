@@ -5,12 +5,16 @@ import {
   CreateTranscriptionJobInput,
   CreateTranscriptionJobSchema,
 } from '@/domain/validation/transcription-schemas';
-import { ValidationError } from '@/domain/errors/domain-errors';
+import { ValidationError, UnauthorizedError } from '@/domain/errors/domain-errors';
 
 export class CreateTranscriptionJobUseCase {
   constructor(private readonly repository: TranscriptionRepositoryPort) {}
 
-  public async execute(input: CreateTranscriptionJobInput): Promise<TranscriptionJobProps> {
+  public async execute(userId: string, input: CreateTranscriptionJobInput): Promise<TranscriptionJobProps> {
+    if (!userId || !userId.trim()) {
+      throw new UnauthorizedError('Usuário não autenticado.');
+    }
+
     const parseResult = CreateTranscriptionJobSchema.safeParse(input);
     if (!parseResult.success) {
       const details: Record<string, string[]> = {};
@@ -27,6 +31,7 @@ export class CreateTranscriptionJobUseCase {
 
     const job = new TranscriptionJob({
       id: randomUUID(),
+      userId,
       title: validData.title,
       type: validData.type,
       status: 'pending',

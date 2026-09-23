@@ -55,6 +55,7 @@ export interface TranscriptionResult {
 
 export interface TranscriptionJobProps {
   id: string;
+  userId: string;
   title: string;
   type: TranscriptionType;
   status: TranscriptionStatus;
@@ -69,6 +70,7 @@ export interface TranscriptionJobProps {
 
 export class TranscriptionJob {
   public readonly id: string;
+  public readonly userId: string;
   public title: string;
   public type: TranscriptionType;
   public caseReference: string | null;
@@ -81,7 +83,11 @@ export class TranscriptionJob {
   public updatedAt: Date;
 
   constructor(props: TranscriptionJobProps) {
+    if (!props.userId || !props.userId.trim()) {
+      throw new Error('O identificador de usuário (userId) é obrigatório.');
+    }
     this.id = props.id;
+    this.userId = props.userId;
     this.title = props.title;
     this.type = props.type;
     this.caseReference = props.caseReference ?? null;
@@ -154,6 +160,7 @@ export class TranscriptionJob {
   public toJSON(): TranscriptionJobProps {
     return {
       id: this.id,
+      userId: this.userId,
       title: this.title,
       type: this.type,
       status: this._status,

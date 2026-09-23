@@ -40,6 +40,22 @@ export class ConflictError extends DomainError {
   }
 }
 
+export class UnauthorizedError extends DomainError {
+  public readonly code = 'UNAUTHORIZED';
+
+  constructor(message: string = 'Acesso não autorizado ou credenciais inválidas.') {
+    super(message);
+  }
+}
+
+export class ForbiddenError extends DomainError {
+  public readonly code = 'FORBIDDEN';
+
+  constructor(message: string = 'Você não possui permissão para acessar ou alterar este recurso.') {
+    super(message);
+  }
+}
+
 export class InvalidStateTransitionError extends DomainError {
   public readonly code = 'INVALID_STATE_TRANSITION';
   public readonly fromStatus: string;
