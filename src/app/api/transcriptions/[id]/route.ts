@@ -3,7 +3,7 @@ import {
   defaultTranscriptionRepository,
 } from '@/infrastructure/repositories/in-memory-transcription.repository';
 import { GetTranscriptionJobUseCase } from '@/application/use-cases/get-transcription-job.use-case';
-import { UpdateSpeakerRoleUseCase } from '@/application/use-cases/update-speaker-role.use-case';
+import { UpdateSpeakerDisplayNameUseCase } from '@/application/use-cases/update-speaker-display-name.use-case';
 import { NotFoundError, ValidationError } from '@/domain/errors/domain-errors';
 
 interface RouteContext {
@@ -39,7 +39,7 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const body = await request.json();
-    const useCase = new UpdateSpeakerRoleUseCase(defaultTranscriptionRepository);
+    const useCase = new UpdateSpeakerDisplayNameUseCase(defaultTranscriptionRepository);
     const updated = await useCase.execute(id, body);
 
     return NextResponse.json(updated, { status: 200 });

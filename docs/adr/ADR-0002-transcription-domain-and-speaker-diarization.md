@@ -1,38 +1,32 @@
-# ADR-0002: Modelo de Transcrição Jurídica e Diarização de Oradores
+# ADR-0002: Modelo de Transcrição, Timestamps e Falantes Neutros
 
 ## Status
 **Aprovado** (Fase de Fundação)
 
 ## Contexto
-Atos processuais orais no ordenamento jurídico brasileiro (audiências, oitivas, interrogatórios e acareações) distinguem-se de reuniões convencionais por possuírem:
-1. **Pessoas com Atribuições Processuais Estritas**: Juiz/Magistrado, Promotor de Justiça, Defensor/Advogado de Defesa, Advogado do Autor, Testemunha/Informante, Réu/Acusado, Autor/Vítima, Perito Oficial e Escrevente/Conciliador.
-2. **Relevância Probatória da Fala**: A transcrição deve registrar com precisão milimétrica de tempo quem proferiu cada declaração, permitindo vincular confissões, contradições e pedidos orais a momentos exatos do registro sonoro.
-3. **Desacoplamento Acústico vs. Procedimental**: Modelos de Speech-to-Text identificam apenas marcadores acústicos anônimos (`SPEAKER_01`, `SPEAKER_02`), cabendo à camada de inteligência e ao operador jurídico mapear essas tags para os sujeitos processuais reais.
+O motor de transcrição e diarização identifica descontinuidades acústicas e emite identificadores técnicos de voz (ex.: `SPEAKER_00`, `SPEAKER_01`).
+Em uma plataforma pública e neutra de transcrição para advogados, a atribuição precipitada ou automatizada de papéis processuais (Juiz, Testemunha, Réu, Ministério Público) ou identidades civis acarretaria:
+1. Risco de falsas imputações de fala ou premissas equivocadas.
+2. Incompatibilidade com reuniões, consultas ou atos com dinâmica informal.
+3. Violação do princípio da minimização de dados e neutralidade técnica.
 
 ## Decisão
-Estruturamos as seguintes entidades e contratos de domínio:
 
-1. **Separação de Papéis Processuais (`SpeakerRole`)**:
-   - `judge`: Magistrado presidente do ato.
-   - `prosecutor`: Membro do Ministério Público.
-   - `defense_lawyer`: Advogado de defesa ou Defensor Público.
-   - `plaintiff_lawyer`: Advogado do autor ou assistente de acusação.
-   - `witness`: Testemunha compromissada ou informante.
-   - `defendant`: Réu ou investigado.
-   - `plaintiff`: Autor da ação ou vítima.
-   - `expert`: Perito judicial nomeado.
-   - `clerk`: Escrevente de sala ou mediador.
-   - `unknown`: Orador ainda não identificado.
+Adotamos um modelo de domínio estritamente neutro para falantes:
+
+1. **Tríade do Falante Neutro (`Speaker`)**:
+   - `speakerId`: Identificador único no escopo da sessão.
+   - `technicalLabel`: Rótulo técnico imutável retornado pelo motor (ex.: `SPEAKER_00`).
+   - `displayName`: Rótulo de apresentação legível para o usuário, inicializado como neutro (ex.: `Falante 1`, `Falante 2`) e livremente customizável pelo usuário.
 
 2. **Diarização Granular em Segmentos (`TranscriptSegment`)**:
-   - Cada segmento contém identificador único, `speakerTag` original da diarização acústica, `speakerRole` atribuído, `speakerName` opcional, marcação temporal inicial (`startTime`) e final (`endTime`) em segundos fracionários, texto transcrito, pontuação de confiança (0.0 a 1.0) e carimbo de palavras individuais (`WordTimestamp`).
+   - Cada segmento contém identificador único, `speakerId`, `technicalLabel`, `displayName`, carimbos de tempo inicial e final (`startTime`, `endTime`) com precisão decimal, texto fidedigno (*verbatim*) e pontuação de confiança.
 
-3. **Mapeamento Flexível de Oradores**:
-   - O método `job.updateSpeakerRole(speakerTag, role, name)` propaga a alteração instantaneamente para o catálogo de oradores detectados e para todos os segmentos históricos do job, garantindo coerência visual e probatória.
-
-4. **Camada de Inteligência e Extração Jurídica (`LegalAnalysis`)**:
-   - Estrutura padronizada para resumos concisos do ato, tópicos cronológicos com intervalos temporais (`keyTopics`), menção a entidades jurídicas (`LegalEntity` com números de processo, leis e pessoas) e declarações probatórias críticas (`KeyStatement` com classificação em confissão, contradição, alegação ou fato relevante).
+3. **Renomeação de Falantes Sob Demanda**:
+   - O caso de uso `UpdateSpeakerDisplayNameUseCase` propaga qualquer alteração de `displayName` feita pelo usuário para a lista de falantes e para todos os segmentos correspondentes.
+   - O sistema **não** impõe papéis fixos ou identidades na V1. A categorização ou qualificação manual poderá ser feita pelo usuário sem restrições ou validações prévias.
 
 ## Consequências
-- A interface de usuário pode renderizar transcrições em formato de chat ou de ata de audiência com cores e emblemas específicos para cada função processual.
-- As buscas textuais e a futura indexação vetorial (RAG) podem filtrar declarações por polo ou por função do declarante.
+- Modelo simples, robusto e compatível com qualquer gravação (audiências, reuniões, consultas, interrogatórios).
+- Zero presunção ou risco jurídico de classificação incorreta pelo sistema.
+- Interface intuitiva onde o usuário pode ler o texto e renomear os participantes conforme desejar.

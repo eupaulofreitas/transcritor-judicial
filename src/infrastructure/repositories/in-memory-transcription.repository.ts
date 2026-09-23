@@ -32,7 +32,7 @@ export class InMemoryTranscriptionRepository implements TranscriptionRepositoryP
       items = items.filter(
         j =>
           j.title.toLowerCase().includes(q) ||
-          (j.caseNumber && j.caseNumber.toLowerCase().includes(q))
+          (j.caseReference && j.caseReference.toLowerCase().includes(q))
       );
     }
 

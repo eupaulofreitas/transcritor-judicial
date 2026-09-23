@@ -27,11 +27,10 @@ export class CreateTranscriptionJobUseCase {
 
     const job = new TranscriptionJob({
       id: randomUUID(),
-      caseId: validData.caseId ?? null,
-      caseNumber: validData.caseNumber ?? null,
       title: validData.title,
       type: validData.type,
       status: 'pending',
+      caseReference: validData.caseReference ?? null,
       audioMetadata: null,
       diarizationConfig: validData.diarizationConfig,
       result: null,

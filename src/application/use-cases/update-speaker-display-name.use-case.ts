@@ -1,19 +1,19 @@
 import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
 import { TranscriptionRepositoryPort } from '@/application/ports/transcription-repository.port';
 import {
-  UpdateSpeakerMappingInput,
-  UpdateSpeakerMappingSchema,
+  UpdateSpeakerDisplayNameInput,
+  UpdateSpeakerDisplayNameSchema,
 } from '@/domain/validation/transcription-schemas';
 import { NotFoundError, ValidationError } from '@/domain/errors/domain-errors';
 
-export class UpdateSpeakerRoleUseCase {
+export class UpdateSpeakerDisplayNameUseCase {
   constructor(private readonly repository: TranscriptionRepositoryPort) {}
 
   public async execute(
     jobId: string,
-    input: UpdateSpeakerMappingInput
+    input: UpdateSpeakerDisplayNameInput
   ): Promise<TranscriptionJobProps> {
-    const parseResult = UpdateSpeakerMappingSchema.safeParse(input);
+    const parseResult = UpdateSpeakerDisplayNameSchema.safeParse(input);
     if (!parseResult.success) {
       const details: Record<string, string[]> = {};
       for (const issue of parseResult.error.issues) {
@@ -21,7 +21,7 @@ export class UpdateSpeakerRoleUseCase {
         details[path] = details[path] || [];
         details[path].push(issue.message);
       }
-      throw new ValidationError('Mapeamento de orador inválido.', details);
+      throw new ValidationError('Nome de exibição do falante inválido.', details);
     }
 
     const job = await this.repository.findById(jobId);
@@ -29,10 +29,9 @@ export class UpdateSpeakerRoleUseCase {
       throw new NotFoundError('TranscriptionJob', jobId);
     }
 
-    job.updateSpeakerRole(
-      parseResult.data.speakerTag,
-      parseResult.data.assignedRole,
-      parseResult.data.assignedName
+    job.updateSpeakerDisplayName(
+      parseResult.data.speakerId,
+      parseResult.data.displayName
     );
 
     await this.repository.save(job);

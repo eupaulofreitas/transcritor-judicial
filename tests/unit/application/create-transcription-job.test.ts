@@ -12,38 +12,37 @@ describe('CreateTranscriptionJobUseCase', () => {
     useCase = new CreateTranscriptionJobUseCase(repository);
   });
 
-  it('should successfully create a transcription job with valid inputs', async () => {
+  it('should successfully create a transcription job with valid synthetic inputs', async () => {
     const output = await useCase.execute({
-      title: 'Audiência de Conciliação',
-      type: 'hearing',
-      caseNumber: '5001234-83.2024.8.26.0100',
+      title: 'Arquivo de demonstração 01',
+      type: 'general',
+      caseReference: 'REF-DEMO-001',
     });
 
     expect(output.id).toBeDefined();
-    expect(output.title).toBe('Audiência de Conciliação');
+    expect(output.title).toBe('Arquivo de demonstração 01');
     expect(output.status).toBe('pending');
-    expect(output.caseNumber).toBe('5001234-83.2024.8.26.0100');
+    expect(output.caseReference).toBe('REF-DEMO-001');
 
     const inDb = await repository.findById(output.id);
     expect(inDb).not.toBeNull();
-    expect(inDb?.title).toBe('Audiência de Conciliação');
+    expect(inDb?.title).toBe('Arquivo de demonstração 01');
   });
 
   it('should reject titles shorter than 3 characters with ValidationError', async () => {
     await expect(
       useCase.execute({
         title: 'AB',
-        type: 'hearing',
+        type: 'general',
       })
     ).rejects.toThrow(ValidationError);
   });
 
-  it('should reject invalid CNJ process numbers with ValidationError', async () => {
+  it('should reject case references longer than 100 characters with ValidationError', async () => {
     await expect(
       useCase.execute({
-        title: 'Audiência de Julgamento',
-        type: 'hearing',
-        caseNumber: '5001234-99.2024.8.26.0100', // Invalid check digit
+        title: 'Arquivo de demonstração 01',
+        caseReference: 'A'.repeat(101),
       })
     ).rejects.toThrow(ValidationError);
   });

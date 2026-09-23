@@ -1,40 +1,46 @@
-# Legal Transcriber Google (`legal-transcriber-google`)
+# Legal Transcriber (`legal-transcriber-google`)
 
-Plataforma inteligente de ingestão de mídias processuais, transcrição fonética, diarização de polos processuais e extração analítica jurídica de atos orais (audiências, depoimentos, interrogatórios e reuniões jurídicas).
+Plataforma especializada na transcrição fonética precisa (*verbatim*), diarização técnica de falantes neutros e organização temporal de áudios e vídeos para advogados e operadores do direito.
 
 ---
 
 ## 🏛️ Arquitetura e Decisões Técnicas
 
-O projeto adota os princípios de **Clean Architecture** e **Ports & Adapters**, garantindo total isolamento da lógica jurídica e regras processuais em relação a provedores de nuvem (Google Cloud Platform, Vertex AI, Firebase) e frameworks:
+O projeto adota os princípios de **Clean Architecture** e **Ports & Adapters**, garantindo total isolamento das regras de negócio em relação a provedores de nuvem e frameworks:
 
 ```
 src/
-├── domain/                    # Núcleo puro de regras processuais e de negócio
+├── domain/                    # Núcleo puro de regras e entidades
 │   ├── entities/              # Entidade raiz TranscriptionJob e agregados
-│   ├── enums/                 # Papéis processuais, status do pipeline e categorias
+│   ├── enums/                 # Status do pipeline e tipos de sessão
 │   ├── errors/                # Hierarquia estrita de DomainError
-│   └── validation/            # Algoritmo CNJ Módulo 97 e schemas Zod
+│   └── validation/            # Schemas Zod de validação de entrada
 ├── application/               # Orquestração de casos de uso e contratos de portas
-│   ├── ports/                 # TranscriptionRepositoryPort, AudioStoragePort, etc.
-│   └── use-cases/             # Create, Get, List e UpdateSpeakerRole
+│   ├── ports/                 # TranscriptionRepositoryPort, AudioStoragePort, SpeechToTextPort, etc.
+│   └── use-cases/             # Create, Get, List e UpdateSpeakerDisplayName
 ├── infrastructure/            # Adaptadores concretos
-│   └── repositories/          # InMemoryTranscriptionRepository e seeds de homologação
-├── config/                    # Validação de variáveis de ambiente com Zod
+│   └── repositories/          # InMemoryTranscriptionRepository e dados sintéticos de teste
+├── config/                    # Validação de variáveis de ambiente com Zod (.env.example)
 └── app/                       # Next.js App Router (UI Dashboard + Route Handlers)
 ```
 
-### Documentos de Decisão Arquitetural (ADRs)
+### Documentos de Arquitetura (`docs/architecture/`)
+- [Overview do Sistema](file:///docs/architecture/overview.md)
+- [Modelo de Domínio e Falantes Neutros](file:///docs/architecture/domain-model.md)
+- [Pipeline de Ingestão e Processamento](file:///docs/architecture/ingestion-pipeline.md)
+- [Segurança e LGPD](file:///docs/architecture/security-and-lgpd.md)
+
+### Decisões Arquiteturais (ADRs)
 - [ADR-0001: Clean Architecture e Ports & Adapters](file:///docs/adr/ADR-0001-clean-architecture-and-ports.md)
-- [ADR-0002: Modelo de Transcrição e Diarização de Oradores](file:///docs/adr/ADR-0002-transcription-domain-and-speaker-diarization.md)
-- [ADR-0003: Validação Algorítmica da Numeração Única do CNJ](file:///docs/adr/ADR-0003-cnj-validation-and-legal-integrity.md)
+- [ADR-0002: Transcrição e Falantes Neutros](file:///docs/adr/ADR-0002-transcription-domain-and-speaker-diarization.md)
+- [ADR-0003: Processamento de Mídia, Limites do Gemini 3.5 Transcribe e Segmentação](file:///docs/adr/ADR-0003-media-processing-and-gemini-limits.md)
 
 ---
 
 ## ⚡ Comandos Operacionais
 
 ### 1. Testes Unitários (Vitest)
-Executa a suíte de testes com cobertura de domínio, algoritmos CNJ e casos de uso:
+Executa a suíte de testes com cobertura de domínio e casos de uso:
 ```bash
 npm run test
 ```
@@ -61,7 +67,8 @@ npm run dev
 
 ---
 
-## ⚖️ Conformidade e Diarização Jurídica
-- **Validação Algorítmica CNJ**: Implementação determinística da Resolução CNJ nº 65/2008 (Módulo 97 Base 10 / ISO 7064) utilizando inteiros de precisão arbitrária (`BigInt`).
-- **Mapeamento de Polos e Oradores**: Suporte nativo a Magistrados, Ministério Público, Advogados do Autor, Advogados de Defesa, Testemunhas, Réus e Peritos.
-- **Preparação para Nuvem**: Portas desenhadas especificamente para futura conexão com Google Cloud Storage (mídias), Speech-to-Text v2 (reconhecimento e diarização) e Vertex AI Gemini (sumarização e contradições).
+## 🔒 Diretrizes do MVP
+- **Falantes Neutros**: Diarização técnica estrita (`speakerId`, `technicalLabel`, `displayName`), sem presunção de papéis processuais ou identidades civis.
+- **Transcrição Verbatim**: Alta fidelidade fonética com timestamps por segmento e palavra.
+- **Estratégia de Chunking**: Segmentação de arquivos longos (> 25–28 min) para adequação ao limite de 30 minutos com diarização do Gemini 3.5 Transcribe.
+- **Dados Estritamente Sintéticos**: Mocks e fixtures sem qualquer dado real ou aparentemente real de processos, pessoas ou empresas.

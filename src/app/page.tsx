@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import {
   FileAudio,
   Scale,
-  Sparkles,
   Users,
   Search,
   Plus,
@@ -14,28 +13,32 @@ import {
   Play,
   Volume2,
   Copy,
-  Shield,
   Layers,
   FileText,
+  Edit2,
+  Check,
 } from 'lucide-react';
 import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
-import { SpeakerRole, TranscriptionType } from '@/domain/enums/transcription-enums';
-import { formatCnjProcessNumber } from '@/domain/validation/transcription-schemas';
+import { TranscriptionType } from '@/domain/enums/transcription-enums';
 
 export default function DashboardPage() {
   const [jobs, setJobs] = useState<TranscriptionJobProps[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'segments' | 'analysis' | 'metadata'>('segments');
+  const [activeTab, setActiveTab] = useState<'segments' | 'summary' | 'metadata'>('segments');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<TranscriptionType | 'all'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Speaker Renaming State
+  const [editingSpeakerId, setEditingSpeakerId] = useState<string | null>(null);
+  const [editSpeakerName, setEditSpeakerName] = useState('');
+
   // New Job Form State
   const [newTitle, setNewTitle] = useState('');
-  const [newType, setNewType] = useState<TranscriptionType>('hearing');
-  const [newCnj, setNewCnj] = useState('');
+  const [newType, setNewType] = useState<TranscriptionType>('general');
+  const [newReference, setNewReference] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -66,7 +69,7 @@ export default function DashboardPage() {
   const filteredJobs = jobs.filter(job => {
     const matchesSearch =
       job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (job.caseNumber && job.caseNumber.includes(searchQuery));
+      (job.caseReference && job.caseReference.toLowerCase().includes(searchQuery.toLowerCase()));
     const matchesType = selectedType === 'all' || job.type === selectedType;
     return matchesSearch && matchesType;
   });
@@ -83,12 +86,12 @@ export default function DashboardPage() {
         body: JSON.stringify({
           title: newTitle,
           type: newType,
-          caseNumber: newCnj.trim() ? newCnj.trim() : null,
+          caseReference: newReference.trim() ? newReference.trim() : null,
           diarizationConfig: {
             languageCode: 'pt-BR',
             enableSpeakerDiarization: true,
-            minSpeakers: 2,
-            maxSpeakers: 5,
+            minSpeakers: 1,
+            maxSpeakers: 6,
           },
         }),
       });
@@ -104,7 +107,7 @@ export default function DashboardPage() {
       setSelectedJobId(data.id);
       setIsModalOpen(false);
       setNewTitle('');
-      setNewCnj('');
+      setNewReference('');
     } catch (err) {
       console.error(err);
       setFormError('Falha na comunicação com o servidor.');
@@ -113,22 +116,31 @@ export default function DashboardPage() {
     }
   }
 
-  function getRoleBadge(role: SpeakerRole) {
-    switch (role) {
-      case 'judge':
-        return <span className="speaker-badge speaker-judge">Magistrado</span>;
-      case 'prosecutor':
-        return <span className="speaker-badge speaker-prosecutor">Ministério Público</span>;
-      case 'defense_lawyer':
-        return <span className="speaker-badge speaker-defense">Advogado Defesa</span>;
-      case 'plaintiff_lawyer':
-        return <span className="speaker-badge speaker-plaintiff">Advogado Autor</span>;
-      case 'witness':
-        return <span className="speaker-badge speaker-witness">Testemunha</span>;
-      case 'defendant':
-        return <span className="speaker-badge speaker-defendant">Réu</span>;
-      default:
-        return <span className="speaker-badge speaker-judge">Declarante</span>;
+  async function handleUpdateSpeaker(speakerId: string) {
+    if (!selectedJob || !editSpeakerName.trim()) {
+      setEditingSpeakerId(null);
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/transcriptions/${selectedJob.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          speakerId,
+          displayName: editSpeakerName.trim(),
+        }),
+      });
+
+      if (res.ok) {
+        const updatedJob = await res.json();
+        setJobs(prev => prev.map(j => (j.id === updatedJob.id ? updatedJob : j)));
+      }
+    } catch (err) {
+      console.error('Failed to update speaker:', err);
+    } finally {
+      setEditingSpeakerId(null);
+      setEditSpeakerName('');
     }
   }
 
@@ -180,7 +192,7 @@ export default function DashboardPage() {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <h1 style={{ fontSize: '1.45rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
-                Legal Transcriber Google
+                Legal Transcriber
               </h1>
               <span
                 style={{
@@ -193,11 +205,11 @@ export default function DashboardPage() {
                   border: '1px solid rgba(99, 102, 241, 0.3)',
                 }}
               >
-                Clean Architecture • v0.1
+                MVP Verbatim • Falantes Neutros
               </span>
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: '3px' }}>
-              Transcrição fonética, diarização de polos processuais e extração jurídica para atos orais
+              Transcrição verbatim com diarização técnica e identificadores de oradores editáveis
             </p>
           </div>
         </div>
@@ -240,54 +252,54 @@ export default function DashboardPage() {
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
-              Sessões Registradas
+              Sessões de Áudio
             </span>
             <FileAudio size={18} color="#a5b4fc" />
           </div>
           <div style={{ fontSize: '1.8rem', fontWeight: 700, marginTop: '8px' }}>{jobs.length}</div>
           <div style={{ color: '#10b981', fontSize: '0.76rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <CheckCircle2 size={12} /> Audiências & Depoimentos
+            <CheckCircle2 size={12} /> Processamento Local Ativo
           </div>
         </div>
 
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
-              Mecanismo de Validação
+              Modo de Transcrição
             </span>
-            <Shield size={18} color="#06b6d4" />
+            <FileText size={18} color="#06b6d4" />
           </div>
           <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px', color: '#38bdf8' }}>
-            CNJ Res. 65/2008
+            Verbatim Estrito
           </div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
-            Módulo 97 Base 10 Ativo
+            Fidelidade fonética integral
           </div>
         </div>
 
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
-              Diarização e Polos
+              Identificação de Vozes
             </span>
             <Users size={18} color="#f59e0b" />
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, marginTop: '8px' }}>Multi-Orador</div>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px' }}>Diarização Neutra</div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
-            Magistrado, MP, Defesa, Partes
+            Falantes com rótulo técnico e renomeação
           </div>
         </div>
 
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
-              Inteligência Jurídica
+              Motor Planejado
             </span>
-            <Sparkles size={18} color="#ec4899" />
+            <Layers size={18} color="#ec4899" />
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, marginTop: '8px' }}>IA Semântica</div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '8px' }}>gemini-3.5-transcribe</div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
-            Resumos, Fatos e Contradições
+            Segmentação em blocos de até 28m
           </div>
         </div>
       </section>
@@ -296,7 +308,7 @@ export default function DashboardPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '380px 1fr',
+          gridTemplateColumns: '360px 1fr',
           gap: '24px',
           alignItems: 'start',
         }}
@@ -320,7 +332,7 @@ export default function DashboardPage() {
               <input
                 id="search-input"
                 type="text"
-                placeholder="Buscar por título ou CNJ..."
+                placeholder="Buscar arquivo ou referência..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 style={{
@@ -337,7 +349,7 @@ export default function DashboardPage() {
 
           {/* Filter Pills */}
           <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px' }}>
-            {(['all', 'hearing', 'deposition', 'interrogation'] as const).map(type => (
+            {(['all', 'general', 'hearing', 'deposition', 'meeting', 'interview'] as const).map(type => (
               <button
                 key={type}
                 onClick={() => setSelectedType(type)}
@@ -356,11 +368,15 @@ export default function DashboardPage() {
               >
                 {type === 'all'
                   ? 'Todos'
+                  : type === 'general'
+                  ? 'Geral'
                   : type === 'hearing'
-                  ? 'Audiências'
+                  ? 'Audiência'
                   : type === 'deposition'
-                  ? 'Depoimentos'
-                  : 'Interrogatórios'}
+                  ? 'Depoimento'
+                  : type === 'meeting'
+                  ? 'Reunião'
+                  : 'Entrevista'}
               </button>
             ))}
           </div>
@@ -369,7 +385,7 @@ export default function DashboardPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '680px', overflowY: 'auto' }}>
             {isLoading ? (
               <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-                Carregando atos processuais...
+                Carregando sessões...
               </div>
             ) : filteredJobs.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
@@ -394,15 +410,10 @@ export default function DashboardPage() {
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
                       <span
-                        className={`badge badge-${
-                          job.type === 'hearing' ? 'hearing' : job.type === 'deposition' ? 'deposition' : 'interrogation'
-                        }`}
+                        className="badge badge-hearing"
+                        style={{ textTransform: 'capitalize' }}
                       >
-                        {job.type === 'hearing'
-                          ? 'Audiência'
-                          : job.type === 'deposition'
-                          ? 'Depoimento'
-                          : 'Interrogatório'}
+                        {job.type}
                       </span>
                       <span
                         className={`badge badge-${
@@ -417,7 +428,7 @@ export default function DashboardPage() {
                       {job.title}
                     </h3>
 
-                    {job.caseNumber && (
+                    {job.caseReference && (
                       <div
                         style={{
                           fontSize: '0.78rem',
@@ -426,7 +437,7 @@ export default function DashboardPage() {
                           marginBottom: '8px',
                         }}
                       >
-                        CNJ: {formatCnjProcessNumber(job.caseNumber)}
+                        Ref: {job.caseReference}
                       </div>
                     )}
 
@@ -446,7 +457,7 @@ export default function DashboardPage() {
                           : 'Pendente'}
                       </span>
                       <span>
-                        {job.result?.detectedSpeakers.length || 0} oradores
+                        {job.result?.speakers.length || 0} falantes
                       </span>
                     </div>
                   </div>
@@ -471,22 +482,10 @@ export default function DashboardPage() {
             >
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-                  <span
-                    className={`badge badge-${
-                      selectedJob.type === 'hearing'
-                        ? 'hearing'
-                        : selectedJob.type === 'deposition'
-                        ? 'deposition'
-                        : 'interrogation'
-                    }`}
-                  >
-                    {selectedJob.type === 'hearing'
-                      ? 'Audiência Judicial'
-                      : selectedJob.type === 'deposition'
-                      ? 'Depoimento / Oitiva'
-                      : 'Interrogatório'}
+                  <span className="badge badge-hearing" style={{ textTransform: 'capitalize' }}>
+                    {selectedJob.type}
                   </span>
-                  {selectedJob.caseNumber && (
+                  {selectedJob.caseReference && (
                     <span
                       style={{
                         fontSize: '0.84rem',
@@ -498,7 +497,7 @@ export default function DashboardPage() {
                         border: '1px solid rgba(6, 182, 212, 0.25)',
                       }}
                     >
-                      CNJ: {formatCnjProcessNumber(selectedJob.caseNumber)}
+                      Ref: {selectedJob.caseReference}
                     </span>
                   )}
                 </div>
@@ -526,7 +525,7 @@ export default function DashboardPage() {
                   }}
                 >
                   <Copy size={14} />
-                  {copied ? 'Copiado!' : 'Copiar Texto'}
+                  {copied ? 'Copiado!' : 'Copiar Texto Integral'}
                 </button>
               </div>
             </div>
@@ -580,7 +579,7 @@ export default function DashboardPage() {
                         left: 0,
                         top: 0,
                         bottom: 0,
-                        width: '35%',
+                        width: '45%',
                         background: 'linear-gradient(90deg, #6366f1, #06b6d4)',
                         borderRadius: '999px',
                       }}
@@ -589,7 +588,7 @@ export default function DashboardPage() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)' }}>
                   <Volume2 size={16} />
-                  <span style={{ fontSize: '0.76rem' }}>16 kHz</span>
+                  <span style={{ fontSize: '0.76rem' }}>16 kHz mono</span>
                 </div>
               </div>
             )}
@@ -614,12 +613,12 @@ export default function DashboardPage() {
                 }}
               >
                 <FileText size={15} />
-                Transcrição Diarizada
+                Transcrição com Falantes
               </button>
 
               <button
-                id="tab-analysis"
-                onClick={() => setActiveTab('analysis')}
+                id="tab-summary"
+                onClick={() => setActiveTab('summary')}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -627,15 +626,15 @@ export default function DashboardPage() {
                   padding: '10px 14px',
                   border: 'none',
                   background: 'transparent',
-                  color: activeTab === 'analysis' ? '#ffffff' : 'var(--text-secondary)',
-                  fontWeight: activeTab === 'analysis' ? 600 : 500,
+                  color: activeTab === 'summary' ? '#ffffff' : 'var(--text-secondary)',
+                  fontWeight: activeTab === 'summary' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
-                  borderBottom: activeTab === 'analysis' ? '2px solid var(--accent-primary)' : '2px solid transparent',
+                  borderBottom: activeTab === 'summary' ? '2px solid var(--accent-primary)' : '2px solid transparent',
                 }}
               >
-                <Sparkles size={15} />
-                Análise Jurídica
+                <FileText size={15} />
+                Resumo
               </button>
 
               <button
@@ -656,20 +655,20 @@ export default function DashboardPage() {
                 }}
               >
                 <Layers size={15} />
-                Metadados & Arquitetura
+                Metadados Técnicos
               </button>
             </div>
 
             {/* Tab 1: Segments Diarization */}
             {activeTab === 'segments' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {/* Speaker roster legend */}
-                {selectedJob.result?.detectedSpeakers && (
+                {/* Speaker roster legend with renaming button */}
+                {selectedJob.result?.speakers && (
                   <div
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '8px',
+                      gap: '12px',
                       flexWrap: 'wrap',
                       background: 'rgba(255, 255, 255, 0.02)',
                       padding: '10px 14px',
@@ -678,16 +677,83 @@ export default function DashboardPage() {
                     }}
                   >
                     <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                      ORADORES IDENTIFICADOS:
+                      FALANTES DIARIZADOS:
                     </span>
-                    {selectedJob.result.detectedSpeakers.map(s => (
-                      <span key={s.speakerTag} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        {getRoleBadge(s.assignedRole)}
-                        <span style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>
-                          {s.assignedName || s.speakerTag}
-                        </span>
-                      </span>
-                    ))}
+                    {selectedJob.result.speakers.map(s => {
+                      const isEditing = editingSpeakerId === s.speakerId;
+                      return (
+                        <div
+                          key={s.speakerId}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            background: 'rgba(99, 102, 241, 0.1)',
+                            border: '1px solid rgba(99, 102, 241, 0.25)',
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                          }}
+                        >
+                          <span style={{ fontSize: '0.72rem', color: '#818cf8', fontWeight: 600 }}>
+                            {s.technicalLabel}
+                          </span>
+                          {isEditing ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <input
+                                type="text"
+                                value={editSpeakerName}
+                                onChange={e => setEditSpeakerName(e.target.value)}
+                                style={{
+                                  background: '#0f172a',
+                                  border: '1px solid #6366f1',
+                                  color: '#ffffff',
+                                  fontSize: '0.78rem',
+                                  padding: '2px 4px',
+                                  borderRadius: '4px',
+                                  width: '90px',
+                                }}
+                                autoFocus
+                              />
+                              <button
+                                onClick={() => handleUpdateSpeaker(s.speakerId)}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  color: '#34d399',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                }}
+                              >
+                                <Check size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '0.78rem', color: '#cbd5e1', fontWeight: 500 }}>
+                              {s.displayName}
+                            </span>
+                          )}
+                          {!isEditing && (
+                            <button
+                              onClick={() => {
+                                setEditingSpeakerId(s.speakerId);
+                                setEditSpeakerName(s.displayName);
+                              }}
+                              title="Renomear falante"
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: 'var(--text-muted)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                padding: '1px',
+                              }}
+                            >
+                              <Edit2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -721,9 +787,17 @@ export default function DashboardPage() {
                             >
                               {formatSeconds(seg.startTime)} - {formatSeconds(seg.endTime)}
                             </span>
-                            {getRoleBadge(seg.speakerRole)}
-                            <span style={{ fontSize: '0.84rem', fontWeight: 600, color: '#f1f5f9' }}>
-                              {seg.speakerName || seg.speakerTag}
+                            <span
+                              style={{
+                                fontSize: '0.74rem',
+                                color: '#a5b4fc',
+                                background: 'rgba(99, 102, 241, 0.15)',
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                fontWeight: 600,
+                              }}
+                            >
+                              {seg.displayName} ({seg.technicalLabel})
                             </span>
                           </div>
                           <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 600 }}>
@@ -738,7 +812,7 @@ export default function DashboardPage() {
                   ) : (
                     <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
                       {selectedJob.status === 'processing'
-                        ? 'O áudio está sendo processado na esteira assíncrona...'
+                        ? 'O áudio está sendo processado...'
                         : 'Nenhum segmento transcrito disponível.'}
                     </div>
                   )}
@@ -746,101 +820,24 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* Tab 2: Legal AI Analysis */}
-            {activeTab === 'analysis' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {selectedJob.result?.analysis ? (
-                  <>
-                    {/* Summary box */}
-                    <div
-                      style={{
-                        background: 'rgba(99, 102, 241, 0.08)',
-                        border: '1px solid rgba(99, 102, 241, 0.25)',
-                        borderRadius: '10px',
-                        padding: '18px',
-                      }}
-                    >
-                      <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.94rem', fontWeight: 600, color: '#c7d2fe', marginBottom: '8px' }}>
-                        <Sparkles size={16} /> Resumo Semântico do Ato
-                      </h4>
-                      <p style={{ fontSize: '0.9rem', lineHeight: '1.6', color: '#e2e8f0' }}>
-                        {selectedJob.result.analysis.summary}
-                      </p>
-                    </div>
-
-                    {/* Key Statements & Contradictions */}
-                    <div>
-                      <h4 style={{ fontSize: '0.92rem', fontWeight: 600, color: '#f1f5f9', marginBottom: '12px' }}>
-                        Declarações Fáticas e Contradições Registradas
-                      </h4>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {selectedJob.result.analysis.statements.map((stmt, idx) => (
-                          <div
-                            key={idx}
-                            style={{
-                              background: 'rgba(255, 255, 255, 0.02)',
-                              borderLeft: `4px solid ${stmt.category === 'contradiction' ? '#ef4444' : '#6366f1'}`,
-                              borderRadius: '0 8px 8px 0',
-                              padding: '12px 16px',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                              {getRoleBadge(stmt.speakerRole)}
-                              <span
-                                style={{
-                                  fontSize: '0.72rem',
-                                  textTransform: 'uppercase',
-                                  fontWeight: 700,
-                                  color: stmt.category === 'contradiction' ? '#f87171' : '#a5b4fc',
-                                }}
-                              >
-                                {stmt.category === 'contradiction'
-                                  ? 'Contradição / Inconsistência'
-                                  : stmt.category === 'allegation'
-                                  ? 'Alegação Controvertida'
-                                  : 'Fato Relevante'}
-                              </span>
-                              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                ({formatSeconds(stmt.timestamp)})
-                              </span>
-                            </div>
-                            <blockquote style={{ fontSize: '0.88rem', fontStyle: 'italic', color: '#f8fafc', lineHeight: '1.5' }}>
-                              &ldquo;{stmt.quote}&rdquo;
-                            </blockquote>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Entities Extracted */}
-                    <div>
-                      <h4 style={{ fontSize: '0.92rem', fontWeight: 600, color: '#f1f5f9', marginBottom: '10px' }}>
-                        Entidades Jurídicas Detectadas
-                      </h4>
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {selectedJob.result.analysis.entities.map((ent, idx) => (
-                          <span
-                            key={idx}
-                            style={{
-                              background: 'rgba(255, 255, 255, 0.05)',
-                              border: '1px solid var(--border-subtle)',
-                              padding: '4px 10px',
-                              borderRadius: '6px',
-                              fontSize: '0.78rem',
-                              color: '#cbd5e1',
-                            }}
-                          >
-                            <strong>{ent.name}</strong> ({ent.type})
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-                    Análise semântica pendente para este registro.
-                  </div>
-                )}
+            {/* Tab 2: Summary */}
+            {activeTab === 'summary' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div
+                  style={{
+                    background: 'rgba(99, 102, 241, 0.08)',
+                    border: '1px solid rgba(99, 102, 241, 0.25)',
+                    borderRadius: '10px',
+                    padding: '18px',
+                  }}
+                >
+                  <h4 style={{ fontSize: '0.94rem', fontWeight: 600, color: '#c7d2fe', marginBottom: '8px' }}>
+                    Resumo do Registro
+                  </h4>
+                  <p style={{ fontSize: '0.9rem', lineHeight: '1.6', color: '#e2e8f0' }}>
+                    {selectedJob.result?.summary || 'Nenhum resumo gerado para este arquivo.'}
+                  </p>
+                </div>
               </div>
             )}
 
@@ -849,7 +846,7 @@ export default function DashboardPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '16px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
                   <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: '#f1f5f9', marginBottom: '12px' }}>
-                    Parâmetros do Arquivo de Áudio
+                    Parâmetros Técnicos do Áudio
                   </h4>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', fontSize: '0.84rem' }}>
                     <div>
@@ -862,16 +859,16 @@ export default function DashboardPage() {
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Duração: </span>
-                      <span style={{ color: '#f8fafc' }}>{selectedJob.audioMetadata?.durationSeconds || 0} segundos</span>
+                      <span style={{ color: '#f8fafc' }}>{selectedJob.audioMetadata?.durationSeconds || 0}s</span>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Taxa de Amostragem: </span>
                       <span style={{ color: '#f8fafc' }}>{selectedJob.audioMetadata?.sampleRateHertz || 16000} Hz</span>
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>Armazenamento Cloud URI: </span>
+                      <span style={{ color: 'var(--text-muted)' }}>URI Canônica: </span>
                       <code style={{ color: '#38bdf8', fontSize: '0.78rem' }}>
-                        {selectedJob.audioMetadata?.storageUri || 'In-Memory Simulation'}
+                        {selectedJob.audioMetadata?.storageUri || 'In-Memory Mock'}
                       </code>
                     </div>
                   </div>
@@ -879,7 +876,7 @@ export default function DashboardPage() {
 
                 <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '16px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
                   <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: '#f1f5f9', marginBottom: '12px' }}>
-                    Configuração de Diarização Acústica
+                    Configuração de Reconhecimento e Diarização
                   </h4>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', fontSize: '0.84rem' }}>
                     <div>
@@ -887,17 +884,17 @@ export default function DashboardPage() {
                       <span style={{ color: '#f8fafc' }}>{selectedJob.diarizationConfig.languageCode}</span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Diarização Habilitada: </span>
+                      <span style={{ color: 'var(--text-muted)' }}>Diarização Ativa: </span>
                       <span style={{ color: '#10b981' }}>{selectedJob.diarizationConfig.enableSpeakerDiarization ? 'Sim' : 'Não'}</span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Oradores (Mín / Máx): </span>
+                      <span style={{ color: 'var(--text-muted)' }}>Faixa de Falantes: </span>
                       <span style={{ color: '#f8fafc' }}>
-                        {selectedJob.diarizationConfig.minSpeakers} a {selectedJob.diarizationConfig.maxSpeakers} oradores
+                        {selectedJob.diarizationConfig.minSpeakers} a {selectedJob.diarizationConfig.maxSpeakers}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Job ID: </span>
+                      <span style={{ color: 'var(--text-muted)' }}>Identificador Único: </span>
                       <code style={{ color: '#94a3b8', fontSize: '0.76rem' }}>{selectedJob.id}</code>
                     </div>
                   </div>
@@ -930,7 +927,7 @@ export default function DashboardPage() {
             className="glass-panel animate-fade-in"
             style={{
               width: '100%',
-              maxWidth: '520px',
+              maxWidth: '500px',
               padding: '28px',
               backgroundColor: '#0d1322',
             }}
@@ -939,7 +936,7 @@ export default function DashboardPage() {
               Nova Sessão de Transcrição
             </h3>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-              Cadastre um novo ato processual oral para ingestão e diarização.
+              Cadastre um novo arquivo para transcrição verbatim com diarização de falantes.
             </p>
 
             {formError && (
@@ -965,13 +962,13 @@ export default function DashboardPage() {
             <form onSubmit={handleCreateJob} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
-                  Título do Ato Processual *
+                  Título do Arquivo *
                 </label>
                 <input
                   id="input-title"
                   type="text"
                   required
-                  placeholder="Ex: Audiência de Instrução e Julgamento - 3ª Vara Cível"
+                  placeholder="Ex: Arquivo de demonstração 01"
                   value={newTitle}
                   onChange={e => setNewTitle(e.target.value)}
                   style={{
@@ -989,7 +986,7 @@ export default function DashboardPage() {
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
-                  Tipo de Procedimento
+                  Tipo
                 </label>
                 <select
                   id="select-type"
@@ -1006,24 +1003,24 @@ export default function DashboardPage() {
                     outline: 'none',
                   }}
                 >
-                  <option value="hearing">Audiência Judicial</option>
-                  <option value="deposition">Depoimento / Oitiva de Testemunha</option>
-                  <option value="interrogation">Interrogatório Policial/Judicial</option>
-                  <option value="client_interview">Entrevista / Consulta Preliminar</option>
-                  <option value="meeting">Reunião Jurídica</option>
+                  <option value="general">Geral</option>
+                  <option value="hearing">Audiência</option>
+                  <option value="deposition">Depoimento</option>
+                  <option value="meeting">Reunião</option>
+                  <option value="interview">Entrevista</option>
                 </select>
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
-                  Número do Processo CNJ (Opcional - Res. 65/2008)
+                  Referência Interna (Opcional)
                 </label>
                 <input
-                  id="input-cnj"
+                  id="input-reference"
                   type="text"
-                  placeholder="Ex: 5001234-83.2024.8.26.0100"
-                  value={newCnj}
-                  onChange={e => setNewCnj(e.target.value)}
+                  placeholder="Ex: REF-DEMO-01 ou identificador do usuário"
+                  value={newReference}
+                  onChange={e => setNewReference(e.target.value)}
                   style={{
                     width: '100%',
                     padding: '10px 14px',
@@ -1033,12 +1030,8 @@ export default function DashboardPage() {
                     color: '#ffffff',
                     fontSize: '0.88rem',
                     outline: 'none',
-                    fontFamily: 'monospace',
                   }}
                 />
-                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
-                  Validação algorítmica Módulo 97 automática.
-                </span>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>

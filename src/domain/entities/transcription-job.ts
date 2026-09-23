@@ -1,9 +1,6 @@
 import {
   TranscriptionType,
   TranscriptionStatus,
-  SpeakerRole,
-  StatementCategory,
-  LegalEntityType,
 } from '../enums/transcription-enums';
 import { InvalidStateTransitionError } from '../errors/domain-errors';
 
@@ -31,63 +28,37 @@ export interface WordTimestamp {
   confidence: number;
 }
 
+export interface Speaker {
+  speakerId: string;
+  technicalLabel: string;
+  displayName: string;
+}
+
 export interface TranscriptSegment {
   id: string;
-  speakerTag: string;
-  speakerRole: SpeakerRole;
-  speakerName: string | null;
+  speakerId: string;
+  technicalLabel: string;
+  displayName: string;
   startTime: number;
   endTime: number;
   text: string;
   confidence: number;
-  words: WordTimestamp[];
-}
-
-export interface LegalEntity {
-  name: string;
-  type: LegalEntityType;
-  mentionCount: number;
-}
-
-export interface KeyStatement {
-  speakerTag: string;
-  speakerRole: SpeakerRole;
-  quote: string;
-  timestamp: number;
-  category: StatementCategory;
-  relevanceScore: number;
-}
-
-export interface LegalAnalysis {
-  summary: string;
-  keyTopics: Array<{
-    topic: string;
-    timeRanges: Array<{ start: number; end: number }>;
-  }>;
-  entities: LegalEntity[];
-  statements: KeyStatement[];
-}
-
-export interface SpeakerMapping {
-  speakerTag: string;
-  assignedRole: SpeakerRole;
-  assignedName: string | null;
+  words?: WordTimestamp[];
 }
 
 export interface TranscriptionResult {
   fullText: string;
   segments: TranscriptSegment[];
-  detectedSpeakers: SpeakerMapping[];
-  analysis: LegalAnalysis | null;
+  speakers: Speaker[];
+  summary?: string | null;
 }
 
 export interface TranscriptionJobProps {
   id: string;
-  caseId?: string | null;
-  caseNumber?: string | null;
   title: string;
   type: TranscriptionType;
   status: TranscriptionStatus;
+  caseReference?: string | null;
   audioMetadata?: AudioMetadata | null;
   diarizationConfig: DiarizationConfig;
   result?: TranscriptionResult | null;
@@ -98,10 +69,9 @@ export interface TranscriptionJobProps {
 
 export class TranscriptionJob {
   public readonly id: string;
-  public readonly caseId: string | null;
-  public readonly caseNumber: string | null;
   public title: string;
   public type: TranscriptionType;
+  public caseReference: string | null;
   private _status: TranscriptionStatus;
   public audioMetadata: AudioMetadata | null;
   public diarizationConfig: DiarizationConfig;
@@ -112,10 +82,9 @@ export class TranscriptionJob {
 
   constructor(props: TranscriptionJobProps) {
     this.id = props.id;
-    this.caseId = props.caseId ?? null;
-    this.caseNumber = props.caseNumber ?? null;
     this.title = props.title;
     this.type = props.type;
+    this.caseReference = props.caseReference ?? null;
     this._status = props.status;
     this.audioMetadata = props.audioMetadata ?? null;
     this.diarizationConfig = props.diarizationConfig;
@@ -146,7 +115,7 @@ export class TranscriptionJob {
 
     this._status = newStatus;
     if (newStatus === 'failed') {
-      this.errorMessage = errorDetails ?? 'Erro desconhecido durante o processamento.';
+      this.errorMessage = errorDetails ?? 'Erro durante o processamento do áudio.';
     } else {
       this.errorMessage = null;
     }
@@ -158,25 +127,24 @@ export class TranscriptionJob {
     this.updateStatus('completed');
   }
 
-  public updateSpeakerRole(speakerTag: string, role: SpeakerRole, name?: string | null): void {
+  public updateSpeakerDisplayName(speakerId: string, newDisplayName: string): void {
     if (!this.result) {
       return;
     }
 
-    const speaker = this.result.detectedSpeakers.find(s => s.speakerTag === speakerTag);
+    const trimmed = newDisplayName.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    const speaker = this.result.speakers.find(s => s.speakerId === speakerId);
     if (speaker) {
-      speaker.assignedRole = role;
-      if (name !== undefined) {
-        speaker.assignedName = name;
-      }
+      speaker.displayName = trimmed;
     }
 
     for (const segment of this.result.segments) {
-      if (segment.speakerTag === speakerTag) {
-        segment.speakerRole = role;
-        if (name !== undefined) {
-          segment.speakerName = name;
-        }
+      if (segment.speakerId === speakerId) {
+        segment.displayName = trimmed;
       }
     }
 
@@ -186,11 +154,10 @@ export class TranscriptionJob {
   public toJSON(): TranscriptionJobProps {
     return {
       id: this.id,
-      caseId: this.caseId,
-      caseNumber: this.caseNumber,
       title: this.title,
       type: this.type,
       status: this._status,
+      caseReference: this.caseReference,
       audioMetadata: this.audioMetadata,
       diarizationConfig: this.diarizationConfig,
       result: this.result,
