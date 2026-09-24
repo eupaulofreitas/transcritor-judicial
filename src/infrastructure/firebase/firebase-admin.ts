@@ -4,6 +4,7 @@ import { getFirestore, Firestore } from 'firebase-admin/firestore';
 
 function getFirebaseProjectId(): string | undefined {
   return (
+    process.env.GCP_PROJECT_ID ||
     process.env.FIREBASE_PROJECT_ID ||
     process.env.GOOGLE_CLOUD_PROJECT ||
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID

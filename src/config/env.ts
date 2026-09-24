@@ -15,16 +15,18 @@ const EnvSchema = z.object({
 
   // Google Cloud & Firebase Admin (Server-side)
   GOOGLE_CLOUD_PROJECT: z.string().optional(),
+  GCP_PROJECT_ID: z.string().optional(),
   FIREBASE_PROJECT_ID: z.string().optional(),
   GCS_AUDIO_BUCKET: z.string().optional(),
   CLOUD_TASKS_QUEUE: z.string().default('transcription-tasks'),
-  CLOUD_TASKS_LOCATION: z.string().default('us-central1'),
+  CLOUD_TASKS_LOCATION: z.string().default('southamerica-east1'),
   WORKER_URL: z.string().optional(),
+  WORKER_AUDIENCE: z.string().optional(),
   WORKER_SERVICE_ACCOUNT_EMAIL: z.string().optional(),
 
   // Storage and Upload limit override
   MAX_UPLOAD_SIZE_MB: z.string().optional(),
-  VERTEX_AI_LOCATION: z.string().default('us-central1'),
+  VERTEX_AI_LOCATION: z.string().default('southamerica-east1'),
 });
 
 export type EnvConfig = z.infer<typeof EnvSchema>;
@@ -41,11 +43,13 @@ export function getEnvConfig(): EnvConfig {
     NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
     NEXT_PUBLIC_FIREBASE_APP_ID: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
     GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
+    GCP_PROJECT_ID: process.env.GCP_PROJECT_ID,
     FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
     GCS_AUDIO_BUCKET: process.env.GCS_AUDIO_BUCKET,
     CLOUD_TASKS_QUEUE: process.env.CLOUD_TASKS_QUEUE,
     CLOUD_TASKS_LOCATION: process.env.CLOUD_TASKS_LOCATION,
     WORKER_URL: process.env.WORKER_URL,
+    WORKER_AUDIENCE: process.env.WORKER_AUDIENCE,
     WORKER_SERVICE_ACCOUNT_EMAIL: process.env.WORKER_SERVICE_ACCOUNT_EMAIL,
     MAX_UPLOAD_SIZE_MB: process.env.MAX_UPLOAD_SIZE_MB,
     VERTEX_AI_LOCATION: process.env.VERTEX_AI_LOCATION,

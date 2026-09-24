@@ -20,13 +20,14 @@ export function getTranscriptionRepository(): TranscriptionRepositoryPort {
   }
 
   const hasGcpProject = Boolean(
+    process.env.GCP_PROJECT_ID ||
     process.env.GOOGLE_CLOUD_PROJECT ||
     process.env.FIREBASE_PROJECT_ID ||
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
   );
 
   // In production or when GCP credentials/project are explicitly configured
-  if (hasGcpProject && process.env.NODE_ENV === 'production') {
+  if (hasGcpProject && (process.env.NODE_ENV === 'production' || process.env.USE_REAL_GCP === 'true')) {
     try {
       transcriptionRepository = new FirestoreTranscriptionRepository();
       return transcriptionRepository;
@@ -44,7 +45,7 @@ export function getAudioStorage(): AudioStoragePort {
     return audioStorage;
   }
 
-  if (process.env.GCS_AUDIO_BUCKET && process.env.NODE_ENV === 'production') {
+  if (process.env.GCS_AUDIO_BUCKET && (process.env.NODE_ENV === 'production' || process.env.USE_REAL_GCP === 'true')) {
     try {
       audioStorage = new GCSAudioStorageAdapter();
       return audioStorage;
@@ -62,7 +63,7 @@ export function getJobQueue(): JobQueuePort {
     return jobQueue;
   }
 
-  if (process.env.WORKER_URL && process.env.NODE_ENV === 'production') {
+  if (process.env.WORKER_URL && (process.env.NODE_ENV === 'production' || process.env.USE_REAL_GCP === 'true')) {
     try {
       jobQueue = new CloudTasksJobQueueAdapter();
       return jobQueue;

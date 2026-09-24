@@ -1,0 +1,15 @@
+.gcloudignore
+.git
+.gitignore
+
+# Dependencies & build caches
+node_modules/
+.next/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Local env files
+.env*
+!.env.example

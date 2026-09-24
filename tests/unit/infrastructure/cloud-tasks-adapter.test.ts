@@ -42,6 +42,7 @@ describe('CloudTasksJobQueueAdapter', () => {
     expect(req.task.name).toBe(expectedTaskName);
     expect(req.task.httpRequest.url).toBe('https://worker-private.run.app/jobs/transcribe');
     expect(req.task.httpRequest.oidcToken?.serviceAccountEmail).toBe('invoker@test-gcp-project.iam.gserviceaccount.com');
+    expect((req.task.httpRequest.oidcToken as { audience?: string })?.audience).toBe('https://worker-private.run.app');
 
     // Decode body and verify STRICT minimalism (no media)
     const decodedPayload = JSON.parse(Buffer.from(req.task.httpRequest.body, 'base64').toString('utf-8'));

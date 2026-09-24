@@ -61,6 +61,13 @@ export const ConfirmUploadSchema = z.object({
   transcriptionId: z.string().min(1, 'O identificador da transcrição é obrigatório'),
 });
 
+export const ProcessTranscriptionTaskSchema = z.object({
+  transcriptionId: z.string().trim().min(1, 'O identificador da transcrição é obrigatório'),
+  userId: z.string().trim().min(1, 'O identificador do usuário é obrigatório'),
+  jobType: z.string().trim().min(1, 'O tipo de trabalho é obrigatório'),
+  version: z.string().trim().optional().default('1.0'),
+});
+
 export type CreateTranscriptionJobInput = z.input<typeof CreateTranscriptionJobSchema>;
 export type CreateTranscriptionJobOutput = z.output<typeof CreateTranscriptionJobSchema>;
 export type UpdateSpeakerDisplayNameInput = z.input<typeof UpdateSpeakerDisplayNameSchema>;
@@ -69,3 +76,5 @@ export type RequestUploadUrlInput = z.input<typeof RequestUploadUrlSchema>;
 export type RequestUploadUrlOutput = z.output<typeof RequestUploadUrlSchema>;
 export type ConfirmUploadInput = z.input<typeof ConfirmUploadSchema>;
 export type ConfirmUploadOutput = z.output<typeof ConfirmUploadSchema>;
+export type ProcessTranscriptionTaskInput = z.input<typeof ProcessTranscriptionTaskSchema>;
+export type ProcessTranscriptionTaskOutput = z.output<typeof ProcessTranscriptionTaskSchema>;

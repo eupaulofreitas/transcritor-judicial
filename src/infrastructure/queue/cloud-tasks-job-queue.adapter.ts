@@ -10,7 +10,17 @@ export interface CloudTasksConfig {
   location?: string;
   queue?: string;
   workerUrl?: string;
+  audience?: string;
   serviceAccountEmail?: string;
+}
+
+function extractServiceBaseUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return url;
+  }
 }
 
 export class CloudTasksJobQueueAdapter implements JobQueuePort {
@@ -19,24 +29,32 @@ export class CloudTasksJobQueueAdapter implements JobQueuePort {
   private readonly location: string;
   private readonly queue: string;
   private readonly workerUrl: string;
+  private readonly audience: string;
   private readonly serviceAccountEmail?: string;
 
   constructor(config?: CloudTasksConfig, customClient?: CloudTasksClient) {
     this.projectId =
       config?.projectId ||
+      process.env.GCP_PROJECT_ID ||
       process.env.GOOGLE_CLOUD_PROJECT ||
       process.env.FIREBASE_PROJECT_ID ||
-      'legal-transcriber-google';
+      'transcritor-adv-paulo';
     this.location =
-      config?.location || process.env.CLOUD_TASKS_LOCATION || 'us-central1';
+      config?.location || process.env.CLOUD_TASKS_LOCATION || 'southamerica-east1';
     this.queue =
       config?.queue || process.env.CLOUD_TASKS_QUEUE || 'transcription-tasks';
     this.workerUrl =
       config?.workerUrl ||
       process.env.WORKER_URL ||
-      'https://worker-internal-url.run.app/jobs/transcribe';
+      'https://worker-internal-url.run.app/tasks/transcribe';
+    this.audience =
+      config?.audience ||
+      process.env.WORKER_AUDIENCE ||
+      extractServiceBaseUrl(this.workerUrl);
     this.serviceAccountEmail =
-      config?.serviceAccountEmail || process.env.WORKER_SERVICE_ACCOUNT_EMAIL;
+      config?.serviceAccountEmail ||
+      process.env.WORKER_SERVICE_ACCOUNT_EMAIL ||
+      'transcription-task-invoker@transcritor-adv-paulo.iam.gserviceaccount.com';
 
     this.client = customClient || new CloudTasksClient();
   }
@@ -75,7 +93,7 @@ export class CloudTasksJobQueueAdapter implements JobQueuePort {
           ? {
               oidcToken: {
                 serviceAccountEmail: this.serviceAccountEmail,
-                audience: this.workerUrl,
+                audience: this.audience,
               },
             }
           : {}),
