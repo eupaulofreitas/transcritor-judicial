@@ -12,12 +12,15 @@ import { MediaPreparationPort } from '@/application/ports/media-preparation.port
 import { FFmpegMediaPreparationAdapter } from '@/infrastructure/media/ffmpeg-media-preparation.adapter';
 import { MediaChunkingPort } from '@/application/ports/media-chunking.port';
 import { FFmpegMediaChunkingAdapter } from '@/infrastructure/media/ffmpeg-media-chunking.adapter';
+import { SpeechToTextPort } from '@/application/ports/speech-to-text.port';
+import { GeminiSpeechToTextAdapter } from '@/infrastructure/ai/gemini-speech-to-text.adapter';
 
 let transcriptionRepository: TranscriptionRepositoryPort | null = null;
 let audioStorage: AudioStoragePort | null = null;
 let jobQueue: JobQueuePort | null = null;
 let mediaPreparation: MediaPreparationPort | null = null;
 let mediaChunking: MediaChunkingPort | null = null;
+let speechToText: SpeechToTextPort | null = null;
 
 
 export const defaultInMemoryAudioStorage = new InMemoryAudioStorageAdapter();
@@ -99,5 +102,34 @@ export function getMediaChunking(): MediaChunkingPort {
   mediaChunking = new FFmpegMediaChunkingAdapter();
   return mediaChunking;
 }
+
+export function getSpeechToText(): SpeechToTextPort {
+  if (speechToText) {
+    return speechToText;
+  }
+  speechToText = new GeminiSpeechToTextAdapter();
+  return speechToText;
+}
+
+export function setTranscriptionRepositoryForTesting(adapter: TranscriptionRepositoryPort | null): void {
+  transcriptionRepository = adapter;
+}
+
+export function setAudioStorageForTesting(adapter: AudioStoragePort | null): void {
+  audioStorage = adapter;
+}
+
+export function setMediaPreparationForTesting(adapter: MediaPreparationPort | null): void {
+  mediaPreparation = adapter;
+}
+
+export function setMediaChunkingForTesting(adapter: MediaChunkingPort | null): void {
+  mediaChunking = adapter;
+}
+
+export function setSpeechToTextForTesting(adapter: SpeechToTextPort | null): void {
+  speechToText = adapter;
+}
+
 
 

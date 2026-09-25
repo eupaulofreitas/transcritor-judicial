@@ -32,40 +32,128 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       updatedAt: FieldValue.serverTimestamp(),
     };
 
-    const batch = this.db.batch();
-    batch.set(docRef, firestoreData, { merge: true });
+    const subOps: Array<{ ref: FirebaseFirestore.DocumentReference; data: unknown }> = [];
+    const obsoleteDocRefs: FirebaseFirestore.DocumentReference[] = [];
 
     // Store granular subcollections when result is present
     if (data.result) {
+      // Find existing documents in subcollections to remove obsolete/orphan docs from previous partial attempts
+      try {
+        const getExistingDocRefs = async (collectionName: string): Promise<FirebaseFirestore.DocumentReference[]> => {
+          const coll = docRef.collection(collectionName);
+          if (typeof coll.listDocuments === 'function') {
+            return await coll.listDocuments();
+          }
+          if (typeof coll.select === 'function') {
+            const snap = await coll.select().get();
+            return snap.docs.map((d: FirebaseFirestore.QueryDocumentSnapshot) => d.ref);
+          }
+          if (typeof coll.get === 'function') {
+            const snap = await coll.get();
+            return snap.docs.map((d: FirebaseFirestore.QueryDocumentSnapshot) => d.ref);
+          }
+          return [];
+        };
+
+        const [existingBlockRefs, existingSpeakerRefs] = await Promise.all([
+          getExistingDocRefs('blocks'),
+          getExistingDocRefs('speakers'),
+        ]);
+
+        const newBlockIds = new Set(data.result.segments?.map(s => s.id) ?? []);
+        for (const ref of existingBlockRefs) {
+          if (!newBlockIds.has(ref.id)) {
+            obsoleteDocRefs.push(ref);
+          }
+        }
+
+        const newSpeakerIds = new Set(data.result.speakers?.map(s => s.speakerId) ?? []);
+        for (const ref of existingSpeakerRefs) {
+          if (!newSpeakerIds.has(ref.id)) {
+            obsoleteDocRefs.push(ref);
+          }
+        }
+      } catch {
+        // Safe fallback in environments where subcollection querying is unsupported
+      }
+
       if (data.result.speakers) {
         for (const speaker of data.result.speakers) {
-          const spkRef = docRef.collection('speakers').doc(speaker.speakerId);
-          batch.set(spkRef, speaker, { merge: true });
+          subOps.push({
+            ref: docRef.collection('speakers').doc(speaker.speakerId),
+            data: speaker,
+          });
         }
       }
 
       if (data.result.segments) {
         for (const segment of data.result.segments) {
-          const segRef = docRef.collection('blocks').doc(segment.id);
-          batch.set(segRef, segment, { merge: true });
+          subOps.push({
+            ref: docRef.collection('blocks').doc(segment.id),
+            data: segment,
+          });
         }
       }
 
       if (data.result.summary) {
-        const analysisRef = docRef.collection('analyses').doc('summary');
-        batch.set(
-          analysisRef,
-          {
+        subOps.push({
+          ref: docRef.collection('analyses').doc('summary'),
+          data: {
             type: 'summary',
             content: data.result.summary,
             updatedAt: FieldValue.serverTimestamp(),
           },
-          { merge: true }
-        );
+        });
       }
     }
 
-    await batch.commit();
+    type BatchOp =
+      | { type: 'set'; ref: FirebaseFirestore.DocumentReference; data: unknown }
+      | { type: 'delete'; ref: FirebaseFirestore.DocumentReference };
+
+    const allOps: BatchOp[] = [
+      ...obsoleteDocRefs.map(ref => ({ type: 'delete' as const, ref })),
+      ...subOps.map(op => ({ type: 'set' as const, ref: op.ref, data: op.data })),
+    ];
+
+    const BATCH_LIMIT = 400; // Safe threshold well within Firestore's 500-write limit
+
+    if (allOps.length + 1 <= BATCH_LIMIT) {
+      const batch = this.db.batch();
+      for (const op of allOps) {
+        if (op.type === 'delete') {
+          batch.delete(op.ref);
+        } else {
+          batch.set(op.ref, op.data as FirebaseFirestore.DocumentData, { merge: true });
+        }
+      }
+      batch.set(docRef, firestoreData, { merge: true });
+      await batch.commit();
+      return;
+    }
+
+    // For large collections of segments and deletes, chunk writes into batches.
+    // The main document with updated status is persisted in the LAST batch.
+    // If any previous subcollection batch fails, status completed is never committed.
+    for (let i = 0; i < allOps.length; i += BATCH_LIMIT) {
+      const chunk = allOps.slice(i, i + BATCH_LIMIT);
+      const isLastChunk = i + BATCH_LIMIT >= allOps.length;
+
+      const batch = this.db.batch();
+      for (const op of chunk) {
+        if (op.type === 'delete') {
+          batch.delete(op.ref);
+        } else {
+          batch.set(op.ref, op.data as FirebaseFirestore.DocumentData, { merge: true });
+        }
+      }
+
+      if (isLastChunk) {
+        batch.set(docRef, firestoreData, { merge: true });
+      }
+
+      await batch.commit();
+    }
   }
 
   public async findById(id: string): Promise<TranscriptionJob | null> {

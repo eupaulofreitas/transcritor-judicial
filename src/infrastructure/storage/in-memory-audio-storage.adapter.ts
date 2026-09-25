@@ -1,11 +1,17 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { randomUUID } from 'crypto';
 import {
   AudioStoragePort,
+  DownloadedMedia,
+  DownloadFileParams,
   GenerateResumableUploadSessionParams,
   ResumableUploadSessionResult,
   StorageObjectMetadata,
 } from '@/application/ports/audio-storage.port';
 import { AudioMetadata } from '@/domain/entities/transcription-job';
+import { NotFoundError } from '@/domain/errors/domain-errors';
 import { getSanitizedExtension } from '@/config/upload-limits';
 
 interface MockStoredFile {
@@ -86,6 +92,37 @@ export class InMemoryAudioStorageAdapter implements AudioStoragePort {
 
   public async deleteAudio(storageUri: string): Promise<void> {
     this.files.delete(storageUri);
+  }
+
+  public async downloadToFile(params: DownloadFileParams): Promise<DownloadedMedia> {
+    const file = this.files.get(params.storageUri);
+    if (!file) {
+      throw new NotFoundError('AudioFile', params.storageUri);
+    }
+
+    const tempDir = params.destinationDir || os.tmpdir();
+    const tempFilePath = path.join(tempDir, `mock-download-${randomUUID()}.tmp`);
+    await fs.promises.writeFile(tempFilePath, file.data);
+
+    let isCleanedUp = false;
+    const cleanup = async () => {
+      if (isCleanedUp) return;
+      isCleanedUp = true;
+      try {
+        await fs.promises.unlink(tempFilePath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw err;
+        }
+      }
+    };
+
+    return {
+      filePath: tempFilePath,
+      mimeType: file.contentType,
+      fileSizeBytes: file.sizeBytes,
+      cleanup,
+    };
   }
 
   public clear(): void {

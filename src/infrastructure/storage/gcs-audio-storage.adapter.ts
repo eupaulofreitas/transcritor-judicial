@@ -1,12 +1,19 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { Storage } from '@google-cloud/storage';
 import { randomUUID } from 'crypto';
 import {
   AudioStoragePort,
+  DownloadedMedia,
+  DownloadFileParams,
   GenerateResumableUploadSessionParams,
   ResumableUploadSessionResult,
   StorageObjectMetadata,
 } from '@/application/ports/audio-storage.port';
 import { AudioMetadata } from '@/domain/entities/transcription-job';
+import { NotFoundError } from '@/domain/errors/domain-errors';
 import { getSanitizedExtension } from '@/config/upload-limits';
 
 export class GCSAudioStorageAdapter implements AudioStoragePort {
@@ -113,6 +120,77 @@ export class GCSAudioStorageAdapter implements AudioStoragePort {
     await file.delete({ ignoreNotFound: true });
   }
 
+  public async downloadToFile(params: DownloadFileParams): Promise<DownloadedMedia> {
+    const { bucket, path: objectPath } = this.parseStorageUri(params.storageUri);
+
+    if (bucket !== this.bucketName) {
+      throw new Error(
+        `Acesso negado ao bucket "${bucket}". O adapter está configurado para operar exclusivamente no bucket "${this.bucketName}".`
+      );
+    }
+
+    const file = this.storage.bucket(bucket).file(objectPath);
+    const [exists] = await file.exists();
+    if (!exists) {
+      throw new NotFoundError('AudioFile', params.storageUri);
+    }
+
+    const [metadata] = await file.getMetadata();
+    const sizeBytes = parseInt(String(metadata.size ?? '0'), 10);
+    if (sizeBytes <= 0) {
+      throw new Error(`O objeto ${params.storageUri} possui tamanho inválido ou zero bytes.`);
+    }
+
+    const tempDir = params.destinationDir || os.tmpdir();
+    const tempFilePath = path.join(tempDir, `gcs-${randomUUID()}.tmp`);
+
+    const writeStream = fs.createWriteStream(tempFilePath);
+    const readStream = file.createReadStream();
+
+    try {
+      await pipeline(readStream, writeStream);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tempFilePath)) {
+          await fs.promises.unlink(tempFilePath);
+        }
+      } catch {
+        // Safe partial cleanup
+      }
+      throw err;
+    }
+
+    const stats = await fs.promises.stat(tempFilePath);
+    if (stats.size === 0) {
+      try {
+        await fs.promises.unlink(tempFilePath);
+      } catch {
+        // Safe cleanup
+      }
+      throw new Error('Falha no download da mídia: arquivo gerado possui zero bytes.');
+    }
+
+    let isCleanedUp = false;
+    const cleanup = async () => {
+      if (isCleanedUp) return;
+      isCleanedUp = true;
+      try {
+        await fs.promises.unlink(tempFilePath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw err;
+        }
+      }
+    };
+
+    return {
+      filePath: tempFilePath,
+      mimeType: metadata.contentType || undefined,
+      fileSizeBytes: stats.size,
+      cleanup,
+    };
+  }
+
   private parseStorageUri(storageUri: string): { bucket: string; path: string } {
     if (!storageUri.startsWith('gs://')) {
       throw new Error(`URI de armazenamento inválida: ${storageUri}`);
@@ -123,7 +201,16 @@ export class GCSAudioStorageAdapter implements AudioStoragePort {
       throw new Error(`Caminho de objeto inválido na URI: ${storageUri}`);
     }
     const bucket = clean.substring(0, slashIdx);
-    const path = clean.substring(slashIdx + 1);
-    return { bucket, path };
+    const objectPath = clean.substring(slashIdx + 1);
+
+    if (
+      objectPath.includes('..') ||
+      objectPath.startsWith('/') ||
+      objectPath.includes('\\')
+    ) {
+      throw new Error(`Tentativa de path traversal detectada na URI: ${storageUri}`);
+    }
+
+    return { bucket, path: objectPath };
   }
 }

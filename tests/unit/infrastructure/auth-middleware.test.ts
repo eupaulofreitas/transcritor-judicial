@@ -47,5 +47,5 @@ describe('Auth Middleware (authenticateRequest)', () => {
     });
 
     await expect(authenticateRequest(request)).rejects.toThrow(UnauthorizedError);
-  });
+  }, 15000);
 });

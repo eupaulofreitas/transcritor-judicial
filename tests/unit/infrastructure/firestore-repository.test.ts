@@ -138,4 +138,119 @@ describe('FirestoreTranscriptionRepository', () => {
     expect(job?.userId).toBe('user-owner-55');
     expect(job?.title).toBe('Depoimento Pessoal');
   });
+  it('should clean up obsolete blocks and speakers on retry after a previous partial attempt', async () => {
+    // Simulated Firestore store tracking active document paths
+    const firestoreStore = new Map<string, unknown>();
+
+    // Pre-populate store with partial writes from a failed attempt 1:
+    // Attempt 1 wrote 3 blocks and 2 speakers, but failed before completing
+    firestoreStore.set('transcriptions/job-retry-1/blocks/seg-1', { id: 'seg-1', text: 'Primeiro bloco' });
+    firestoreStore.set('transcriptions/job-retry-1/blocks/seg-2', { id: 'seg-2', text: 'Segundo bloco obsoleto' });
+    firestoreStore.set('transcriptions/job-retry-1/blocks/seg-3', { id: 'seg-3', text: 'Terceiro bloco obsoleto' });
+    firestoreStore.set('transcriptions/job-retry-1/speakers/spk-1', { speakerId: 'spk-1', displayName: 'Juiz' });
+    firestoreStore.set('transcriptions/job-retry-1/speakers/spk-2', { speakerId: 'spk-2', displayName: 'Testemunha B' });
+
+    const createMockDocRef = (path: string) => {
+      const parts = path.split('/');
+      const id = parts[parts.length - 1];
+      return {
+        id,
+        path,
+        collection: (subName: string) => {
+          const subPathPrefix = `${path}/${subName}/`;
+          return {
+            doc: (subId: string) => createMockDocRef(`${path}/${subName}/${subId}`),
+            listDocuments: vi.fn(async () => {
+              const matchingRefs: Array<{ id: string; path: string }> = [];
+              for (const storedPath of firestoreStore.keys()) {
+                if (storedPath.startsWith(subPathPrefix)) {
+                  matchingRefs.push(createMockDocRef(storedPath));
+                }
+              }
+              return matchingRefs;
+            }),
+          };
+        },
+      };
+    };
+
+    const mockBatch = {
+      set: vi.fn((ref: { path: string }, data: unknown) => {
+        firestoreStore.set(ref.path, data);
+      }),
+      delete: vi.fn((ref: { path: string }) => {
+        firestoreStore.delete(ref.path);
+      }),
+      commit: vi.fn(async () => {}),
+    };
+
+    const mockDb = {
+      collection: vi.fn(() => ({
+        doc: vi.fn((jobId: string) => createMockDocRef(`transcriptions/${jobId}`)),
+      })),
+      batch: vi.fn(() => mockBatch),
+    } as unknown as Firestore;
+
+    const repository = new FirestoreTranscriptionRepository(mockDb);
+
+    // Attempt 2: Canonical result contains only seg-1 and spk-1 (a smaller/refined set)
+    const jobAttempt2 = new TranscriptionJob({
+      id: 'job-retry-1',
+      userId: 'user-retry-123',
+      title: 'Audiência de Instrução',
+      type: 'hearing',
+      status: 'completed',
+      caseReference: '0001-2026',
+      audioMetadata: null,
+      diarizationConfig: {
+        languageCode: 'pt-BR',
+        enableSpeakerDiarization: true,
+        minSpeakers: 1,
+        maxSpeakers: 2,
+      },
+      result: {
+        fullText: 'Texto canônico final.',
+        speakers: [
+          { speakerId: 'spk-1', technicalLabel: 'SPEAKER_00', displayName: 'Juiz' },
+        ],
+        segments: [
+          {
+            id: 'seg-1',
+            speakerId: 'spk-1',
+            technicalLabel: 'SPEAKER_00',
+            displayName: 'Juiz',
+            startTime: 0,
+            endTime: 10,
+            text: 'Texto canônico final.',
+            confidence: 0.99,
+          },
+        ],
+        summary: 'Resumo canônico.',
+      },
+      errorMessage: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await repository.save(jobAttempt2);
+
+    // Verify batch.delete was invoked for the obsolete documents
+    expect(mockBatch.delete).toHaveBeenCalled();
+
+    // Verify canonical documents exist
+    expect(firestoreStore.has('transcriptions/job-retry-1/blocks/seg-1')).toBe(true);
+    expect(firestoreStore.has('transcriptions/job-retry-1/speakers/spk-1')).toBe(true);
+    expect(firestoreStore.has('transcriptions/job-retry-1/analyses/summary')).toBe(true);
+
+    // CRITICAL: Obsolete documents from Attempt 1 MUST NOT exist in Firestore
+    expect(firestoreStore.has('transcriptions/job-retry-1/blocks/seg-2')).toBe(false);
+    expect(firestoreStore.has('transcriptions/job-retry-1/blocks/seg-3')).toBe(false);
+    expect(firestoreStore.has('transcriptions/job-retry-1/speakers/spk-2')).toBe(false);
+
+    // Total blocks remaining in store must be exactly 1
+    const remainingBlocks = Array.from(firestoreStore.keys()).filter(k =>
+      k.startsWith('transcriptions/job-retry-1/blocks/')
+    );
+    expect(remainingBlocks).toEqual(['transcriptions/job-retry-1/blocks/seg-1']);
+  });
 });

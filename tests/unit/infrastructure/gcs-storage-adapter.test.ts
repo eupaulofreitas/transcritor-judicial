@@ -135,5 +135,71 @@ describe('GCSAudioStorageAdapter', () => {
     const opts = capturedOptions as { origin: string };
     expect(opts.origin).toBe('http://localhost:3000');
   });
+
+  it('should securely download file to temp disk using stream, check size and clean up safely', async () => {
+    const fs = await import('node:fs');
+    const { Readable } = await import('node:stream');
+
+    const fakeAudioData = Buffer.from('FAKE_AUDIO_SAMPLE_DATA_GCS_DOWNLOAD_TEST');
+    const mockFile = {
+      exists: vi.fn(async () => [true]),
+      getMetadata: vi.fn(async () => [
+        {
+          size: String(fakeAudioData.length),
+          contentType: 'audio/flac',
+        },
+      ]),
+      createReadStream: vi.fn(() => Readable.from([fakeAudioData])),
+    };
+
+    const mockBucket = {
+      file: vi.fn(() => mockFile),
+    };
+
+    const mockStorage = {
+      bucket: vi.fn(() => mockBucket),
+    } as unknown as Storage;
+
+    const adapter = new GCSAudioStorageAdapter('test-audio-bucket', mockStorage);
+    const downloaded = await adapter.downloadToFile({
+      storageUri: 'gs://test-audio-bucket/users/u1/transcriptions/j1/original/sample.flac',
+    });
+
+    expect(downloaded.fileSizeBytes).toBe(fakeAudioData.length);
+    expect(downloaded.mimeType).toBe('audio/flac');
+    expect(fs.existsSync(downloaded.filePath)).toBe(true);
+
+    const content = await fs.promises.readFile(downloaded.filePath);
+    expect(content.equals(fakeAudioData)).toBe(true);
+
+    // Test cleanup
+    await downloaded.cleanup();
+    expect(fs.existsSync(downloaded.filePath)).toBe(false);
+
+    // Idempotent cleanup: second call should not throw
+    await expect(downloaded.cleanup()).resolves.toBeUndefined();
+  });
+
+  it('should reject download from mismatched bucket', async () => {
+    const mockStorage = {} as unknown as Storage;
+    const adapter = new GCSAudioStorageAdapter('my-safe-bucket', mockStorage);
+
+    await expect(
+      adapter.downloadToFile({
+        storageUri: 'gs://unauthorized-bucket/path/to/file.mp3',
+      })
+    ).rejects.toThrow(/Acesso negado ao bucket/);
+  });
+
+  it('should reject path traversal in download storageUri', async () => {
+    const mockStorage = {} as unknown as Storage;
+    const adapter = new GCSAudioStorageAdapter('my-safe-bucket', mockStorage);
+
+    await expect(
+      adapter.downloadToFile({
+        storageUri: 'gs://my-safe-bucket/users/../../etc/passwd',
+      })
+    ).rejects.toThrow(/path traversal/);
+  });
 });
 

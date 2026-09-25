@@ -23,6 +23,18 @@ export interface StorageObjectMetadata {
   updatedAt?: Date;
 }
 
+export interface DownloadedMedia {
+  filePath: string;
+  mimeType?: string;
+  fileSizeBytes: number;
+  cleanup: () => Promise<void>;
+}
+
+export interface DownloadFileParams {
+  storageUri: string;
+  destinationDir?: string;
+}
+
 export interface AudioStoragePort {
   /**
    * Initiates an authenticated resumable upload session on Google Cloud Storage.
@@ -35,4 +47,5 @@ export interface AudioStoragePort {
   verifyUploadedObject(storageUri: string): Promise<StorageObjectMetadata>;
   getAudioMetadata(storageUri: string): Promise<AudioMetadata>;
   deleteAudio(storageUri: string): Promise<void>;
+  downloadToFile(params: DownloadFileParams): Promise<DownloadedMedia>;
 }
