@@ -10,11 +10,15 @@ import { defaultJobQueue } from '@/infrastructure/queue/in-memory-job-queue.adap
 
 import { MediaPreparationPort } from '@/application/ports/media-preparation.port';
 import { FFmpegMediaPreparationAdapter } from '@/infrastructure/media/ffmpeg-media-preparation.adapter';
+import { MediaChunkingPort } from '@/application/ports/media-chunking.port';
+import { FFmpegMediaChunkingAdapter } from '@/infrastructure/media/ffmpeg-media-chunking.adapter';
 
 let transcriptionRepository: TranscriptionRepositoryPort | null = null;
 let audioStorage: AudioStoragePort | null = null;
 let jobQueue: JobQueuePort | null = null;
 let mediaPreparation: MediaPreparationPort | null = null;
+let mediaChunking: MediaChunkingPort | null = null;
+
 
 export const defaultInMemoryAudioStorage = new InMemoryAudioStorageAdapter();
 
@@ -87,4 +91,13 @@ export function getMediaPreparation(): MediaPreparationPort {
   mediaPreparation = new FFmpegMediaPreparationAdapter();
   return mediaPreparation;
 }
+
+export function getMediaChunking(): MediaChunkingPort {
+  if (mediaChunking) {
+    return mediaChunking;
+  }
+  mediaChunking = new FFmpegMediaChunkingAdapter();
+  return mediaChunking;
+}
+
 

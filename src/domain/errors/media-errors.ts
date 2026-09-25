@@ -67,3 +67,46 @@ export class UnsupportedMediaFormatError extends MediaPreparationError {
     super(`Formato de mídia não suportado: ${format}`, 'UNSUPPORTED_MEDIA_FORMAT');
   }
 }
+
+export class ChunkingFailedError extends MediaPreparationError {
+  constructor(message: string) {
+    super(`Falha na segmentação de mídia: ${message}`, 'CHUNKING_FAILED');
+  }
+}
+
+export class InvalidChunkDurationError extends MediaPreparationError {
+  constructor(message: string) {
+    super(`Duração inválida para chunking: ${message}`, 'INVALID_CHUNK_DURATION');
+  }
+}
+
+export class InvalidChunkTimelineError extends MediaPreparationError {
+  constructor(message: string) {
+    super(`Inconsistência na linha temporal dos chunks: ${message}`, 'INVALID_CHUNK_TIMELINE');
+  }
+}
+
+export class ChunkProbeFailedError extends MediaPreparationError {
+  constructor(message: string) {
+    super(`Falha ao inspecionar chunk gerado: ${message}`, 'CHUNK_PROBE_FAILED');
+  }
+}
+
+export class InvalidTranscriptionChunkOrderError extends DomainError {
+  public readonly code: string;
+
+  constructor(message: string) {
+    super(`Ordem inválida dos blocos de transcrição: ${message}`);
+    this.code = 'INVALID_TRANSCRIPTION_CHUNK_ORDER';
+  }
+}
+
+export class InvalidMergedTimelineError extends DomainError {
+  public readonly code: string;
+
+  constructor(message: string) {
+    super(`Linha do tempo inválida na recomposição da transcrição: ${message}`);
+    this.code = 'INVALID_MERGED_TIMELINE';
+  }
+}
+
