@@ -1,12 +1,10 @@
 import http from 'http';
 import {
   getTranscriptionRepository,
-  getAudioStorage,
-  getMediaPreparation,
-  getMediaChunking,
-  getSpeechToText,
+  getTranscriptionExecution,
+  getTranscriptionLease,
 } from '../infrastructure/adapters';
-import { ProcessTranscriptionTaskUseCase } from '../application/use-cases/process-transcription-task.use-case';
+import { ProcessTranscriptionTaskSchema } from '../domain/validation/transcription-schemas';
 import { classifyError } from '../domain/errors/error-classification';
 import { logStructured } from '../infrastructure/logging/logger';
 
@@ -54,39 +52,119 @@ export function createWorkerServer() {
           return;
         }
 
+        const parseResult = ProcessTranscriptionTaskSchema.safeParse(body);
+        if (!parseResult.success) {
+          const details: Record<string, string[]> = {};
+          for (const issue of parseResult.error.issues) {
+            const path = issue.path.join('.');
+            details[path] = details[path] || [];
+            details[path].push(issue.message);
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              status: 'failed',
+              terminal: true,
+              error: {
+                code: 'VALIDATION_ERROR',
+                message: 'Payload da tarefa inválido.',
+                details,
+              },
+            })
+          );
+          return;
+        }
+
+        const { transcriptionId, userId } = parseResult.data;
+
         try {
           const repository = getTranscriptionRepository();
-          const audioStorage = getAudioStorage();
-          const mediaPreparation = getMediaPreparation();
-          const mediaChunking = getMediaChunking();
-          const speechToText = getSpeechToText();
+          const execution = getTranscriptionExecution();
+          const leasePort = getTranscriptionLease();
 
-          const useCase = new ProcessTranscriptionTaskUseCase(
-            repository,
-            audioStorage,
-            mediaPreparation,
-            mediaChunking,
-            speechToText
-          );
+          const job = await repository.findById(transcriptionId);
+          if (!job) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                transcriptionId,
+                status: 'failed',
+                terminal: true,
+                error: { code: 'NOT_FOUND', message: `Job ${transcriptionId} não encontrado.` },
+              })
+            );
+            return;
+          }
 
-          const result = await useCase.execute(body as unknown as Parameters<typeof useCase.execute>[0]);
+          if (job.userId !== userId) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                transcriptionId,
+                status: 'failed',
+                terminal: true,
+                error: { code: 'FORBIDDEN', message: 'Acesso negado: userId não corresponde ao proprietário.' },
+              })
+            );
+            return;
+          }
+
+          if (job.status === 'completed') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: true,
+                transcriptionId,
+                status: 'completed',
+                idempotent: true,
+                message: 'Tarefa já concluída anteriormente.',
+              })
+            );
+            return;
+          }
+
+          if (job.status === 'processing') {
+            const activeLease = await leasePort.getLease(transcriptionId);
+            if (activeLease && activeLease.expiresAt.getTime() > Date.now()) {
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(
+                JSON.stringify({
+                  success: true,
+                  transcriptionId,
+                  status: 'processing',
+                  idempotent: true,
+                  message: 'Tarefa já em processamento ativo (duplicata descartada).',
+                })
+              );
+              return;
+            }
+          }
+
+          const started = await execution.start({ transcriptionId, userId });
           const latencyMs = Date.now() - startTime;
 
           logStructured({
             severity: 'INFO',
-            message: result.idempotent
-              ? 'Task de transcrição recebida (idempotente - já em processamento ou concluída)'
-              : result.terminal
-              ? 'Task de transcrição finalizada com erro terminal (status: failed)'
-              : 'Task de transcrição processada com sucesso (status: completed)',
-            transcriptionId: result.transcriptionId,
-            status: result.status,
-            idempotent: result.idempotent,
+            message: 'Cloud Run Job disparado com sucesso pelo worker server',
+            transcriptionId,
+            executionName: started.executionName,
             latencyMs,
           });
 
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(result));
+          res.end(
+            JSON.stringify({
+              success: true,
+              transcriptionId,
+              status: 'dispatched',
+              idempotent: false,
+              executionName: started.executionName,
+              message: 'Processamento assíncrono disparado com sucesso no Cloud Run Job.',
+            })
+          );
         } catch (error: unknown) {
           const latencyMs = Date.now() - startTime;
           const classification = classifyError(error);
@@ -94,7 +172,7 @@ export function createWorkerServer() {
           if (classification.category === 'terminal') {
             logStructured({
               severity: 'WARNING',
-              message: `Task de transcrição finalizada com erro terminal: ${classification.message}`,
+              message: `Falha terminal no dispatcher: ${classification.message}`,
               error: { code: classification.code, message: classification.message },
               latencyMs,
             });
@@ -103,6 +181,7 @@ export function createWorkerServer() {
             res.end(
               JSON.stringify({
                 success: false,
+                transcriptionId,
                 status: 'failed',
                 terminal: true,
                 error: { code: classification.code, message: classification.message },
@@ -113,17 +192,22 @@ export function createWorkerServer() {
 
           logStructured({
             severity: 'ERROR',
-            message: `Erro transitório no processamento da task (aguardando retry): ${classification.message}`,
+            message: `Erro transitório ao disparar Cloud Run Job: ${classification.message}`,
             error: { code: classification.code, message: classification.message },
             latencyMs,
           });
 
-          res.writeHead(classification.httpStatus || 500, { 'Content-Type': 'application/json' });
+          const statusCode =
+            classification.code === 'RATE_LIMIT' || classification.code === 'QUOTA_EXCEEDED'
+              ? 503
+              : 500;
+
+          res.writeHead(statusCode, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
               success: false,
+              transcriptionId,
               error: classification.message,
-              code: classification.code,
               retryable: true,
             })
           );
@@ -137,6 +221,7 @@ export function createWorkerServer() {
   });
 }
 
+/* istanbul ignore next */
 if (process.env.NODE_ENV !== 'test' && require.main === module) {
   const server = createWorkerServer();
   server.listen(PORT, '0.0.0.0', () => {

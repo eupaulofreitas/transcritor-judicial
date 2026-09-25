@@ -14,6 +14,12 @@ import { MediaChunkingPort } from '@/application/ports/media-chunking.port';
 import { FFmpegMediaChunkingAdapter } from '@/infrastructure/media/ffmpeg-media-chunking.adapter';
 import { SpeechToTextPort } from '@/application/ports/speech-to-text.port';
 import { GeminiSpeechToTextAdapter } from '@/infrastructure/ai/gemini-speech-to-text.adapter';
+import { TranscriptionExecutionPort } from '@/application/ports/transcription-execution.port';
+import { CloudRunJobsTranscriptionExecutionAdapter } from '@/infrastructure/execution/cloud-run-jobs-execution.adapter';
+import { InMemoryTranscriptionExecutionAdapter } from '@/infrastructure/execution/in-memory-transcription-execution.adapter';
+import { TranscriptionLeasePort } from '@/application/ports/transcription-lease.port';
+import { FirestoreTranscriptionLeaseAdapter } from '@/infrastructure/lease/firestore-transcription-lease.adapter';
+import { InMemoryTranscriptionLeaseAdapter } from '@/infrastructure/lease/in-memory-transcription-lease.adapter';
 
 let transcriptionRepository: TranscriptionRepositoryPort | null = null;
 let audioStorage: AudioStoragePort | null = null;
@@ -21,9 +27,13 @@ let jobQueue: JobQueuePort | null = null;
 let mediaPreparation: MediaPreparationPort | null = null;
 let mediaChunking: MediaChunkingPort | null = null;
 let speechToText: SpeechToTextPort | null = null;
-
+let transcriptionExecution: TranscriptionExecutionPort | null = null;
+let transcriptionLease: TranscriptionLeasePort | null = null;
 
 export const defaultInMemoryAudioStorage = new InMemoryAudioStorageAdapter();
+export const defaultInMemoryExecution = new InMemoryTranscriptionExecutionAdapter();
+export const defaultInMemoryLease = new InMemoryTranscriptionLeaseAdapter(defaultTranscriptionRepository);
+
 
 export function getTranscriptionRepository(): TranscriptionRepositoryPort {
   if (transcriptionRepository) {
@@ -131,5 +141,84 @@ export function setSpeechToTextForTesting(adapter: SpeechToTextPort | null): voi
   speechToText = adapter;
 }
 
+export function getTranscriptionExecution(): TranscriptionExecutionPort {
+  if (transcriptionExecution) {
+    return transcriptionExecution;
+  }
 
+  const jobName = process.env.CLOUD_RUN_JOB_NAME || process.env.TRANSCRIPTION_JOB_NAME;
+  const projectId =
+    process.env.GCP_PROJECT_ID ||
+    process.env.GOOGLE_CLOUD_PROJECT ||
+    process.env.FIREBASE_PROJECT_ID;
+  const location =
+    process.env.CLOUD_RUN_LOCATION ||
+    process.env.GCP_REGION ||
+    'southamerica-east1';
 
+  if (
+    jobName &&
+    projectId &&
+    (process.env.NODE_ENV === 'production' || process.env.USE_REAL_GCP === 'true')
+  ) {
+    try {
+      transcriptionExecution = new CloudRunJobsTranscriptionExecutionAdapter({
+        projectId,
+        location,
+        jobName,
+      });
+      return transcriptionExecution;
+    } catch (err) {
+      console.warn(
+        'Falha ao instanciar CloudRunJobsTranscriptionExecutionAdapter, usando fallback in-memory:',
+        err
+      );
+    }
+  }
+
+  transcriptionExecution = defaultInMemoryExecution;
+  return transcriptionExecution;
+}
+
+export function setTranscriptionExecutionForTesting(
+  adapter: TranscriptionExecutionPort | null
+): void {
+  transcriptionExecution = adapter;
+}
+
+export function getTranscriptionLease(): TranscriptionLeasePort {
+  if (transcriptionLease) {
+    return transcriptionLease;
+  }
+
+  const hasGcpProject = Boolean(
+    process.env.GCP_PROJECT_ID ||
+    process.env.GOOGLE_CLOUD_PROJECT ||
+    process.env.FIREBASE_PROJECT_ID ||
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
+  );
+
+  if (
+    hasGcpProject &&
+    (process.env.NODE_ENV === 'production' || process.env.USE_REAL_GCP === 'true')
+  ) {
+    try {
+      transcriptionLease = new FirestoreTranscriptionLeaseAdapter();
+      return transcriptionLease;
+    } catch (err) {
+      console.warn(
+        'Falha ao instanciar FirestoreTranscriptionLeaseAdapter, usando fallback in-memory:',
+        err
+      );
+    }
+  }
+
+  transcriptionLease = defaultInMemoryLease;
+  return transcriptionLease;
+}
+
+export function setTranscriptionLeaseForTesting(
+  adapter: TranscriptionLeasePort | null
+): void {
+  transcriptionLease = adapter;
+}

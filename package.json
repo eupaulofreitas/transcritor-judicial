@@ -9,11 +9,14 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:worker": "esbuild src/worker/job.ts --bundle --platform=node --target=node20 --packages=external --outfile=dist/worker/job.js",
+    "worker:job": "node dist/worker/job.js"
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@google-cloud/run": "^4.1.0",
     "@google-cloud/storage": "^8.2.0",
     "@google-cloud/tasks": "^7.1.1",
     "@google/genai": "^2.24.0",
@@ -23,6 +26,7 @@
     "next": "16.3.6",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "tsx": "^4.23.15",
     "zod": "^4.6.5"
   },
   "devDependencies": {

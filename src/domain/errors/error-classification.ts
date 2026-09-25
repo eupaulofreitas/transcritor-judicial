@@ -167,7 +167,15 @@ export function classifyError(error: unknown): ClassifiedError {
 
   // 7. Erros por código de status HTTP embutido ou mensagem textual
   const extractedStatus = extractStatusCode(error);
-  if (extractedStatus === 429 || (error instanceof Error && error.message.includes('429'))) {
+  if (
+    extractedStatus === 429 ||
+    (error instanceof Error &&
+      (error.message.includes('429') ||
+        error.message.toLowerCase().includes('rate limit') ||
+        error.message.toLowerCase().includes('quota') ||
+        error.message.toLowerCase().includes('resource has been exhausted') ||
+        error.message.toLowerCase().includes('resource_exhausted')))
+  ) {
     return {
       category: 'transient',
       code: 'RATE_LIMIT_EXCEEDED',

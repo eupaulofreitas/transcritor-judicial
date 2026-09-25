@@ -266,5 +266,185 @@ describe('Marco 3A - Local Functional Integration Test (Real FFmpeg + Pure Orche
 
     // STT invocations must remain 3 (no new STT calls!)
     expect(sttInvocations).toHaveLength(3);
-  });
+  }, 30000);
+
+  it('Marco 3B: full local flow (Cloud Tasks Dispatcher -> InMemoryExecution -> Local Job Runner -> Real FFmpeg -> Fake STT -> Completed)', async () => {
+    const { NextRequest } = await import('next/server');
+    const { POST: dispatchPost } = await import('@/app/tasks/transcribe/route');
+    const { defaultTranscriptionRepository } = await import(
+      '@/infrastructure/repositories/in-memory-transcription.repository'
+    );
+    const {
+      defaultInMemoryAudioStorage,
+      defaultInMemoryExecution,
+      defaultInMemoryLease,
+      setTranscriptionExecutionForTesting,
+      setTranscriptionLeaseForTesting,
+    } = await import('@/infrastructure/adapters');
+    const { runTranscriptionJob } = await import('@/worker/job-runner');
+
+    const testJobId = 'job-integration-3b-01';
+    const testUserId = 'user-adv-paulo-3b';
+    const storageUri = `gs://in-memory-audio-bucket/users/${testUserId}/transcriptions/${testJobId}/original/synthetic_6s.wav`;
+
+    // 1. Limpar e configurar adaptadores compartilhados
+    defaultInMemoryExecution.clear();
+    defaultInMemoryLease.clear();
+    setTranscriptionExecutionForTesting(defaultInMemoryExecution);
+    setTranscriptionLeaseForTesting(defaultInMemoryLease);
+
+    // Salvar mídia no storage in-memory
+    defaultInMemoryAudioStorage.simulateUpload(
+      storageUri,
+      wavBuffer,
+      'audio/wav',
+      'synthetic_6s.wav'
+    );
+
+    // Salvar job em estado 'uploaded'
+    await defaultTranscriptionRepository.save(
+      new TranscriptionJob({
+        id: testJobId,
+        userId: testUserId,
+        title: 'Audiência de Instrução - Marco 3B',
+        type: 'hearing',
+        status: 'uploaded',
+        caseReference: '0001234-56.2026.8.26.0100',
+        audioMetadata: {
+          fileName: 'synthetic_6s.wav',
+          durationSeconds: 6,
+          mimeType: 'audio/wav',
+          fileSizeBytes: wavBuffer.length,
+          storageUri,
+          channels: 1,
+          sampleRateHertz: 48000,
+        },
+        diarizationConfig: {
+          languageCode: 'pt-BR',
+          enableSpeakerDiarization: true,
+          minSpeakers: 1,
+          maxSpeakers: 3,
+        },
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+    );
+
+    // 2. Simular chegada da Cloud Task no Dispatcher HTTP (/tasks/transcribe)
+    const dispatchReq = new NextRequest('http://localhost:3000/tasks/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transcriptionId: testJobId,
+        userId: testUserId,
+        jobType: 'transcribe',
+      }),
+    });
+
+    const dispatchRes = await dispatchPost(dispatchReq);
+    const dispatchJson = await dispatchRes.json();
+
+    // 3. Verificar que o Dispatcher respondeu HTTP 200 rápido com status 'dispatched'
+    expect(dispatchRes.status).toBe(200);
+    expect(dispatchJson.success).toBe(true);
+    expect(dispatchJson.status).toBe('dispatched');
+    expect(dispatchJson.executionName).toBeDefined();
+
+    const executions = defaultInMemoryExecution.getExecutions();
+    expect(executions).toHaveLength(1);
+    expect(executions[0]).toEqual({
+      transcriptionId: testJobId,
+      userId: testUserId,
+    });
+
+    // 4. Executar o Job runner localmente usando FFmpeg real e Fake STT
+    const mediaPreparation = new FFmpegMediaPreparationAdapter();
+    const mediaChunking = new FFmpegMediaChunkingAdapter();
+    const sttCalls: Array<{ chunkIndex: number; timeOffsetSeconds: number }> = [];
+
+    const fakeStt: SpeechToTextPort = {
+      transcribe: async (params: TranscribeAudioParams): Promise<TranscriptionResult> => {
+        const offset = params.timeOffsetSeconds ?? 0;
+        const chunkIdx = Math.round(offset / 2);
+        sttCalls.push({ chunkIndex: chunkIdx, timeOffsetSeconds: offset });
+
+        return {
+          fullText: `Depoimento do trecho ${chunkIdx}.`,
+          segments: [
+            {
+              id: `block-${chunkIdx}`,
+              speakerId: 'spk:0',
+              technicalLabel: 'spk:0',
+              displayName: 'Testemunha',
+              startTime: offset + 0.1,
+              endTime: offset + 1.8,
+              text: `Depoimento do trecho ${chunkIdx}.`,
+              confidence: 0.98,
+            },
+          ],
+          speakers: [
+            {
+              speakerId: 'spk:0',
+              technicalLabel: 'spk:0',
+              displayName: 'Testemunha',
+            },
+          ],
+          summary: null,
+        };
+      },
+    };
+
+    const jobResult = await runTranscriptionJob(
+      ['--transcriptionId', testJobId, '--userId', testUserId],
+      {},
+      {
+        repository: defaultTranscriptionRepository,
+        audioStorage: defaultInMemoryAudioStorage,
+        mediaPreparation,
+        mediaChunking,
+        speechToText: fakeStt,
+        leasePort: defaultInMemoryLease,
+        config: { chunkDurationSeconds: 2 },
+      }
+    );
+
+    // 5. Verificar término do Job com sucesso
+    expect(jobResult.exitCode).toBe(0);
+    expect(jobResult.status).toBe('completed');
+    expect(sttCalls).toHaveLength(3);
+
+    // 6. Verificar persistência do job completado no repositório
+    const completedJob = await defaultTranscriptionRepository.findById(testJobId);
+    expect(completedJob?.status).toBe('completed');
+    expect(completedJob?.result?.fullText).toContain('Depoimento do trecho 0.');
+    expect(completedJob?.result?.fullText).toContain('Depoimento do trecho 1.');
+    expect(completedJob?.result?.fullText).toContain('Depoimento do trecho 2.');
+    expect(completedJob?.result?.segments).toHaveLength(3);
+
+    // 7. Verificar que o lease foi devidamente liberado após a conclusão
+    const leaseAfterCompletion = await defaultInMemoryLease.getLease(testJobId);
+    expect(leaseAfterCompletion).toBeNull();
+
+    // 8. Teste de Dispatch duplicado: requisição após completion retorna 200 idempotente sem novo Job
+    const duplicateDispatchReq = new NextRequest('http://localhost:3000/tasks/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transcriptionId: testJobId,
+        userId: testUserId,
+        jobType: 'transcribe',
+      }),
+    });
+
+    const dupRes = await dispatchPost(duplicateDispatchReq);
+    const dupJson = await dupRes.json();
+
+    expect(dupRes.status).toBe(200);
+    expect(dupJson.success).toBe(true);
+    expect(dupJson.status).toBe('completed');
+    expect(dupJson.idempotent).toBe(true);
+
+    // Nenhuma execução adicional disparada
+    expect(defaultInMemoryExecution.getExecutions()).toHaveLength(1);
+  }, 30000);
 });

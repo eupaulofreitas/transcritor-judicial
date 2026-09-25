@@ -29,6 +29,8 @@ import { classifyError } from '@/domain/errors/error-classification';
 import { TranscriptionStatus } from '@/domain/enums/transcription-enums';
 import { TranscriptionJob, TranscriptionResult } from '@/domain/entities/transcription-job';
 import { logStructured } from '@/infrastructure/logging/logger';
+import { TranscriptionLeasePort } from '@/application/ports/transcription-lease.port';
+import { LeaseHeartbeat } from '@/infrastructure/lease/lease-heartbeat';
 
 export interface ProcessTranscriptionTaskResult {
   success: boolean;
@@ -46,6 +48,8 @@ export interface ProcessTranscriptionTaskResult {
 
 export interface ProcessTranscriptionTaskConfig {
   chunkDurationSeconds?: number;
+  ownerId?: string;
+  leaseTtlSeconds?: number;
 }
 
 export class ProcessTranscriptionTaskUseCase {
@@ -55,7 +59,8 @@ export class ProcessTranscriptionTaskUseCase {
     private readonly mediaPreparation: MediaPreparationPort,
     private readonly mediaChunking: MediaChunkingPort,
     private readonly speechToText: SpeechToTextPort,
-    private readonly config?: ProcessTranscriptionTaskConfig
+    private readonly config?: ProcessTranscriptionTaskConfig,
+    private readonly leasePort?: TranscriptionLeasePort
   ) {}
 
   public async execute(
@@ -129,7 +134,7 @@ export class ProcessTranscriptionTaskUseCase {
       };
     }
 
-    // 4. Idempotency checks
+    // 4. Idempotency and Lease checks
     // COMPLETED: never download, never call STT, return idempotent success immediately
     if (job.status === 'completed') {
       logStructured({
@@ -148,27 +153,77 @@ export class ProcessTranscriptionTaskUseCase {
       };
     }
 
-    // PROCESSING: safe guard against concurrent duplicates during an active worker run
-    if (job.status === 'processing') {
-      logStructured({
-        severity: 'INFO',
-        message: 'Tarefa já em processamento ativo (idempotente - duplicata descartada)',
-        transcriptionId: job.id,
-        status: job.status,
-        idempotent: true,
-      });
-      return {
-        success: true,
-        transcriptionId: job.id,
-        status: 'processing',
-        idempotent: true,
-        message: 'Tarefa já recebida e em processamento (idempotente).',
-      };
+    let activeOwnerId: string | null = null;
+    let heartbeat: LeaseHeartbeat | null = null;
+
+    if (this.leasePort) {
+      activeOwnerId =
+        this.config?.ownerId ||
+        `worker-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+      const leaseResult = await this.leasePort.acquireLease(
+        transcriptionId,
+        activeOwnerId,
+        this.config?.leaseTtlSeconds
+      );
+
+      if (!leaseResult.acquired) {
+        if (leaseResult.reason === 'already_completed') {
+          return {
+            success: true,
+            transcriptionId: job.id,
+            status: 'completed',
+            idempotent: true,
+            message: 'Tarefa já concluída anteriormente (idempotente).',
+          };
+        }
+
+        if (leaseResult.reason === 'already_leased') {
+          logStructured({
+            severity: 'INFO',
+            message:
+              'Tarefa já possui lease ativo de processamento por outro worker (duplicata descartada)',
+            transcriptionId: job.id,
+            status: 'processing',
+            idempotent: true,
+          });
+          return {
+            success: true,
+            transcriptionId: job.id,
+            status: 'processing',
+            idempotent: true,
+            message: 'Tarefa já em processamento por outra execução ativa (lease válido).',
+          };
+        }
+      }
+
+      heartbeat = new LeaseHeartbeat(this.leasePort, transcriptionId, activeOwnerId);
+      heartbeat.start();
+    } else {
+      // PROCESSING: safe guard against concurrent duplicates during an active worker run (fallback when leasePort is not provided)
+      if (job.status === 'processing') {
+        logStructured({
+          severity: 'INFO',
+          message: 'Tarefa já em processamento ativo (idempotente - duplicata descartada)',
+          transcriptionId: job.id,
+          status: job.status,
+          idempotent: true,
+        });
+        return {
+          success: true,
+          transcriptionId: job.id,
+          status: 'processing',
+          idempotent: true,
+          message: 'Tarefa já recebida e em processamento (idempotente).',
+        };
+      }
     }
 
     // 5. Advance status to 'processing'
-    job.updateStatus('processing');
-    await this.repository.save(job);
+    if (job.status !== 'processing') {
+      job.updateStatus('processing');
+      await this.repository.save(job);
+    }
 
     let downloadedMedia: DownloadedMedia | null = null;
     let preparedMedia: PreparedMedia | null = null;
@@ -357,6 +412,26 @@ export class ProcessTranscriptionTaskUseCase {
       // e o Cloud Tasks acione sua política de retry programada.
       throw error;
     } finally {
+      if (heartbeat) {
+        heartbeat.stop();
+      }
+
+      if (this.leasePort && activeOwnerId) {
+        try {
+          await this.leasePort.releaseLease(transcriptionId, activeOwnerId);
+        } catch (releaseErr) {
+          logStructured({
+            severity: 'WARNING',
+            message: 'Falha ao liberar lease de processamento',
+            transcriptionId: job.id,
+            error: {
+              name: releaseErr instanceof Error ? releaseErr.name : 'LeaseReleaseError',
+              message: releaseErr instanceof Error ? releaseErr.message : String(releaseErr),
+            },
+          });
+        }
+      }
+
       // 12. Structured cleanup in reverse dependency order: chunkSet -> preparedMedia -> downloadedMedia
       if (chunkSet) {
         try {
