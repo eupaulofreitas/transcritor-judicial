@@ -20,7 +20,7 @@ Adotamos os princípios de **Clean Architecture** (Arquitetura Limpa) organizado
    - **Portas (Ports)**: Interfaces contratuais estritas que definem operações de infraestrutura sem acoplamento:
      - `TranscriptionRepositoryPort` (persistência e consultas).
      - `AudioStoragePort` (geração de URLs assinadas e metadados de mídia).
-     - `SpeechToTextPort` (submissão e polling com suporte a *verbatim* e *chunking*).
+     - `SpeechToTextPort` (transcrição direta com suporte a *verbatim*, diarização e *chunking*).
      - `AiSummarizerPort` (resumo neutro do conteúdo transcrito).
    - **Casos de Uso (Use Cases)**: Orquestração focada em uma única responsabilidade (`CreateTranscriptionJobUseCase`, `GetTranscriptionJobUseCase`, `ListTranscriptionJobsUseCase`, `UpdateSpeakerDisplayNameUseCase`).
 

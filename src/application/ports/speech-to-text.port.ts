@@ -3,32 +3,21 @@ import {
   TranscriptionResult,
 } from '@/domain/entities/transcription-job';
 
-export interface SubmitTranscriptionParams {
-  jobId: string;
-  storageUri: string;
-  diarizationConfig: DiarizationConfig;
+export interface TranscribeAudioParams {
+  audioBuffer?: Buffer | Uint8Array;
+  filePath?: string;
+  storageUri?: string;
+  mimeType: string;
+  fileName?: string;
+  diarizationConfig?: DiarizationConfig;
   mode?: 'verbatim';
-  chunkIndex?: number;
-  totalChunks?: number;
   timeOffsetSeconds?: number;
-}
-
-export interface SpeechToTextStatusResult {
-  isCompleted: boolean;
-  isFailed: boolean;
-  errorMessage?: string;
-  result?: TranscriptionResult;
 }
 
 export interface SpeechToTextPort {
   /**
-   * Submits audio to the transcription engine (e.g. Gemini 3.5 Transcribe).
-   * Mode: Verbatim, with mandatory diarization and word/segment timestamps.
+   * Transcreve uma unidade de áudio no motor fonético (e.g. Gemini 3.5 Transcribe).
+   * Opera estritamente no modo verbatim com diarização de falantes e timestamps por palavra/segmento.
    */
-  submitTranscription(params: SubmitTranscriptionParams): Promise<{ remoteOperationId: string }>;
-
-  /**
-   * Checks processing status of the remote transcription operation.
-   */
-  checkStatus(remoteOperationId: string): Promise<SpeechToTextStatusResult>;
+  transcribe(params: TranscribeAudioParams): Promise<TranscriptionResult>;
 }

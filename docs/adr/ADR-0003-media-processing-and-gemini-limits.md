@@ -47,3 +47,19 @@ Adotamos a seguinte arquitetura de ingestão, normalização e segmentação de 
 - Suporte escalável a áudios de qualquer duração, contornando a restrição de 30 minutos da API sem perda de diarização ou timestamps.
 - Fidelidade probatória absoluta pela ausência de inferências cegas entre blocos.
 - Eficiência de custos e rede pelo descarte do tráfego de vídeo desnecessário para o motor.
+
+## Adendo de Especificação Técnica (Marco 1 — Setembro de 2026)
+1. **SDK Oficial e Modelo Confirmados**:
+   - SDK: `@google/genai` (versão 2.24.0+).
+   - Modelo: `gemini-3.5-transcribe` via Gemini Interactions API e Gemini Files API.
+2. **Configuração Canônica na Interactions API**:
+   - `generation_config.transcription_config.mode`:
+     - `type = "verbatim"` obrigatório (modo `smart` expressamente vedado para manter disfluências e literalidade).
+     - `diarization_mode = "speaker"` obrigatório (preservação estrita dos rótulos técnicos de falantes emitidos pelo modelo).
+     - `timestamp_granularities = ["word"]` habilitado (precisão temporal de palavras e montagem contínua de blocos).
+   - `speech_config`: expressamente vedado para transcrição (campo exclusivo de síntese de voz / Text-to-Speech no SDK).
+   - `response_modalities`: omitido por ser campo depreciado no SDK e desnecessário na Interactions API com modelo especializado de áudio.
+3. **Escopo do Marco 1**:
+   - O adapter `GeminiSpeechToTextAdapter` opera isoladamente sobre uma única unidade de mídia de até 30 minutos.
+   - A extração por FFmpeg e o algoritmo de segmentação e recomposição temporal (*chunking*) permanecem definidos para o Marco posterior de orquestração assíncrona.
+
