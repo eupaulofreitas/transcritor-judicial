@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
     '@google-cloud/tasks',
     '@google-cloud/storage',
     'firebase-admin',
+    '@ffmpeg-installer/ffmpeg',
+    '@ffprobe-installer/ffprobe',
   ],
 };
 

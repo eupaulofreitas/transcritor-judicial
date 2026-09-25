@@ -8,9 +8,13 @@ import { InMemoryAudioStorageAdapter } from '@/infrastructure/storage/in-memory-
 import { CloudTasksJobQueueAdapter } from '@/infrastructure/queue/cloud-tasks-job-queue.adapter';
 import { defaultJobQueue } from '@/infrastructure/queue/in-memory-job-queue.adapter';
 
+import { MediaPreparationPort } from '@/application/ports/media-preparation.port';
+import { FFmpegMediaPreparationAdapter } from '@/infrastructure/media/ffmpeg-media-preparation.adapter';
+
 let transcriptionRepository: TranscriptionRepositoryPort | null = null;
 let audioStorage: AudioStoragePort | null = null;
 let jobQueue: JobQueuePort | null = null;
+let mediaPreparation: MediaPreparationPort | null = null;
 
 export const defaultInMemoryAudioStorage = new InMemoryAudioStorageAdapter();
 
@@ -75,3 +79,12 @@ export function getJobQueue(): JobQueuePort {
   jobQueue = defaultJobQueue;
   return jobQueue;
 }
+
+export function getMediaPreparation(): MediaPreparationPort {
+  if (mediaPreparation) {
+    return mediaPreparation;
+  }
+  mediaPreparation = new FFmpegMediaPreparationAdapter();
+  return mediaPreparation;
+}
+

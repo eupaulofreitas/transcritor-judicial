@@ -63,3 +63,21 @@ Adotamos a seguinte arquitetura de ingestão, normalização e segmentação de 
    - O adapter `GeminiSpeechToTextAdapter` opera isoladamente sobre uma única unidade de mídia de até 30 minutos.
    - A extração por FFmpeg e o algoritmo de segmentação e recomposição temporal (*chunking*) permanecem definidos para o Marco posterior de orquestração assíncrona.
 
+## Adendo de Especificação Técnica (Marco 2B — Setembro de 2026)
+1. **Gemini Transcribe Opera Exclusivamente com Áudio**:
+   - O modelo `gemini-3.5-transcribe` destina-se estritamente à transcrição fonética de streams de áudio. Containers de vídeo (como `video/mp4`, `video/quicktime`, `video/webm`, `video/x-matroska`, `video/avi`) não devem ser transmitidos ao modelo.
+2. **Extração de Áudio e Formato Lossless Intermediário**:
+   - Arquivos de vídeo têm a faixa de áudio extraída tecnicamente via FFmpeg (`-vn -c:a flac`).
+   - O formato intermediário adotado é **FLAC** (`audio/flac`), garantindo compressão sem perdas (*lossless*), conformidade com os tipos MIME aceitos pelo Gemini e máxima integridade da evidência fonética.
+3. **Vedação a Speech Enhancement e Filtros Destrutivos**:
+   - É estritamente vedada a aplicação de normalização de volume, filtros de voz, cancelamento de ruído (*denoise*), alteração de velocidade ou qualquer processamento psicoacústico artificial. A taxa de amostragem (*sample rate*) e canais da fonte são preservados integralmente.
+4. **Comportamento para Áudio Já Compatível**:
+   - Se a mídia de entrada já for um arquivo puramente de áudio compatível diretamente com o Gemini (ex.: WAV, MP3, FLAC, OGG, AAC, M4A), a camada de preparação valida os metadados técnicos sem realizar transcodificação desnecessária (`isDerived = false`).
+5. **Inspeção Real de Duração e Limite de 30 Minutos**:
+   - A duração é aferida exclusivamente por inspeção do stream técnico via FFprobe (nunca confiando em dados declarados pelo cliente).
+   - Quando `diarization_mode: 'speaker'` ou `timestamp_granularities: ['word']` estiverem ativos, arquivos com duração superior a 1800 segundos (30 minutos) resultam no erro explícito de domínio `MEDIA_REQUIRES_CHUNKING`. O fatiamento temporal contínuo (*chunking*) permanece como escopo do marco subsequente de orquestração assíncrona.
+6. **Compatibilidade de Binários e Ambiente de Execução (Cloud Run)**:
+   - Os binários `ffmpeg` e `ffprobe` empacotados via `@ffmpeg-installer/ffmpeg` e `@ffprobe-installer/ffprobe` foram validados localmente no ambiente de desenvolvimento (Windows x64) e no build de compilação Next.js.
+   - A resolução dos binários para Linux x64 no container de produção é uma expectativa arquitetural suportada pelas dependências opcionais dos pacotes instaladores. A execução real e a compatibilidade em tempo de execução no runtime Linux do Cloud Run permanecem formalmente pendentes de validação nos marcos subsequentes de implantação/worker, não sendo tratadas como homologadas neste marco.
+
+
