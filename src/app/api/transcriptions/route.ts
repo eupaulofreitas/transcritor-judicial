@@ -12,8 +12,8 @@ export async function GET(request: NextRequest) {
     const authUser = await authenticateRequest(request);
     const repository = getTranscriptionRepository();
 
-    // In non-production, seed initial demo transcriptions for the user if repository is empty
-    if (process.env.NODE_ENV !== 'production') {
+    // Seed initial demo transcriptions only if explicitly enabled via environment variable
+    if (process.env.ENABLE_DEMO_SEED === 'true') {
       await seedInitialTranscriptions(repository, authUser.uid);
     }
 

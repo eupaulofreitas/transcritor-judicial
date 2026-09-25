@@ -70,6 +70,8 @@ npm run build
 npm run dev
 ```
 
+> **Dados de Demonstração (Seed Opcional)**: Por padrão, o sistema inicia sem dados fictícios. Para carregar os 3 arquivos de demonstração sintéticos em desenvolvimento, defina `ENABLE_DEMO_SEED=true` nas variáveis de ambiente.
+
 ### 6. Emuladores Locais do Firebase (Opcional)
 Se o Firebase CLI estiver instalado ou via `npx`:
 ```bash
