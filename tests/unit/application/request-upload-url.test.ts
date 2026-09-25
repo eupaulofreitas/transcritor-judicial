@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { InMemoryTranscriptionRepository } from '@/infrastructure/repositories/in-memory-transcription.repository';
 import { InMemoryAudioStorageAdapter } from '@/infrastructure/storage/in-memory-audio-storage.adapter';
 import { RequestUploadUrlUseCase } from '@/application/use-cases/request-upload-url.use-case';
@@ -104,4 +104,63 @@ describe('RequestUploadUrlUseCase', () => {
       })
     ).rejects.toThrow(UnauthorizedError);
   });
+
+  it('should propagate authorized origin option to audioStorage.createResumableUploadSession', async () => {
+    const spy = vi.spyOn(audioStorage, 'createResumableUploadSession');
+
+    const output = await useCase.execute(
+      testUserId,
+      {
+        title: 'Audiência com Origin',
+        type: 'hearing',
+        originalFileName: 'audiencia.mp3',
+        mimeType: 'audio/mpeg',
+        fileSizeBytes: 10 * 1024 * 1024,
+      },
+      { origin: 'http://localhost:3000' }
+    );
+
+    expect(output.transcriptionId).toBeDefined();
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: 'http://localhost:3000',
+      })
+    );
+  });
+
+  it('should reject unauthorized origin with ValidationError', async () => {
+    await expect(
+      useCase.execute(
+        testUserId,
+        {
+          title: 'Audiência Maliciosa',
+          type: 'hearing',
+          originalFileName: 'audiencia.mp3',
+          mimeType: 'audio/mpeg',
+          fileSizeBytes: 10 * 1024 * 1024,
+        },
+        { origin: 'http://malicious-origin.com' }
+      )
+    ).rejects.toThrow(ValidationError);
+  });
+
+  it('should allow execution without options.origin for backward compatibility', async () => {
+    const spy = vi.spyOn(audioStorage, 'createResumableUploadSession');
+
+    const output = await useCase.execute(testUserId, {
+      title: 'Audiência Sem Origin',
+      type: 'hearing',
+      originalFileName: 'audiencia.mp3',
+      mimeType: 'audio/mpeg',
+      fileSizeBytes: 10 * 1024 * 1024,
+    });
+
+    expect(output.transcriptionId).toBeDefined();
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: undefined,
+      })
+    );
+  });
 });
+

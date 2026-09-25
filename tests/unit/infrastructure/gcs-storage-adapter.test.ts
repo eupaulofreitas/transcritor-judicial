@@ -102,4 +102,38 @@ describe('GCSAudioStorageAdapter', () => {
     expect(meta.exists).toBe(false);
     expect(meta.sizeBytes).toBe(0);
   });
+
+  it('should forward explicit origin parameter to createResumableUpload options', async () => {
+    let capturedOptions: unknown = null;
+
+    const mockFile = {
+      createResumableUpload: vi.fn(async (options) => {
+        capturedOptions = options;
+        return ['https://storage.googleapis.com/upload/storage/v1/b/test-audio-bucket/o?uploadType=resumable&upload_id=abc'];
+      }),
+    };
+
+    const mockBucket = {
+      file: vi.fn(() => mockFile),
+    };
+
+    const mockStorage = {
+      bucket: vi.fn(() => mockBucket),
+    } as unknown as Storage;
+
+    const adapter = new GCSAudioStorageAdapter('test-audio-bucket', mockStorage);
+
+    await adapter.createResumableUploadSession({
+      userId: 'user-auth-66',
+      transcriptionId: 'job-1000',
+      originalFileName: 'depoimento.mp4',
+      mimeType: 'video/mp4',
+      fileSizeBytes: 20 * 1024 * 1024,
+      origin: 'http://localhost:3000',
+    });
+
+    const opts = capturedOptions as { origin: string };
+    expect(opts.origin).toBe('http://localhost:3000');
+  });
 });
+

@@ -8,12 +8,13 @@ export async function POST(request: NextRequest) {
   try {
     const authUser = await authenticateRequest(request);
     const body = await request.json();
+    const origin = request.headers.get('origin') ?? undefined;
 
     const repository = getTranscriptionRepository();
     const audioStorage = getAudioStorage();
 
     const useCase = new RequestUploadUrlUseCase(repository, audioStorage);
-    const result = await useCase.execute(authUser.uid, body);
+    const result = await useCase.execute(authUser.uid, body, { origin });
 
     return NextResponse.json(result, { status: 200 });
   } catch (error) {

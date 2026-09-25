@@ -92,3 +92,41 @@ export function getSanitizedExtension(mimeType: string): string {
   const normalized = mimeType.toLowerCase().split(';')[0].trim();
   return MIME_TO_EXTENSION[normalized] || 'bin';
 }
+
+/**
+ * Validates whether an incoming HTTP Origin is authorized for direct GCS uploads.
+ * In local development, authorizes standard localhost origins (http://localhost:3000 and http://127.0.0.1:3000).
+ * In production or custom environments, authorizes origins configured via APP_ORIGIN,
+ * NEXT_PUBLIC_APP_URL, or matching the Firebase Auth domain.
+ */
+export function isAllowedOrigin(origin: string): boolean {
+  if (!origin || typeof origin !== 'string') return false;
+
+  const normalized = origin.trim().replace(/\/$/, '');
+
+  // Local development origins
+  if (normalized === 'http://localhost:3000' || normalized === 'http://127.0.0.1:3000') {
+    return true;
+  }
+
+  // Explicitly configured custom/production app origin
+  const appOrigin = process.env.APP_ORIGIN || process.env.NEXT_PUBLIC_APP_URL;
+  if (appOrigin && normalized === appOrigin.trim().replace(/\/$/, '')) {
+    return true;
+  }
+
+  // Allowed Firebase web domains
+  const firebaseAuthDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+  if (firebaseAuthDomain) {
+    const cleanAuthDomain = firebaseAuthDomain.trim().replace(/\/$/, '');
+    if (
+      normalized === `https://${cleanAuthDomain}` ||
+      normalized === `https://${cleanAuthDomain.replace('.firebaseapp.com', '.web.app')}`
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+

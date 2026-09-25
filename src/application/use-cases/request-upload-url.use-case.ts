@@ -7,7 +7,7 @@ import {
   RequestUploadUrlSchema,
 } from '@/domain/validation/transcription-schemas';
 import { ValidationError, UnauthorizedError } from '@/domain/errors/domain-errors';
-import { isAllowedMimeType, validateUploadSize, getMaxUploadSizeMb } from '@/config/upload-limits';
+import { isAllowedMimeType, validateUploadSize, getMaxUploadSizeMb, isAllowedOrigin } from '@/config/upload-limits';
 
 export interface RequestUploadUrlResult {
   transcriptionId: string;
@@ -15,6 +15,10 @@ export interface RequestUploadUrlResult {
   uploadUrl: string;
   storageUri: string;
   expiresAt: Date;
+}
+
+export interface RequestUploadUrlOptions {
+  origin?: string;
 }
 
 export class RequestUploadUrlUseCase {
@@ -25,10 +29,17 @@ export class RequestUploadUrlUseCase {
 
   public async execute(
     userId: string,
-    input: RequestUploadUrlInput
+    input: RequestUploadUrlInput,
+    options?: RequestUploadUrlOptions
   ): Promise<RequestUploadUrlResult> {
     if (!userId || !userId.trim()) {
       throw new UnauthorizedError('Usuário não autenticado.');
+    }
+
+    if (options?.origin && !isAllowedOrigin(options.origin)) {
+      throw new ValidationError('Origem da requisição não autorizada para upload direto.', {
+        origin: [`A origem "${options.origin}" não está autorizada para gerar sessões de upload.`],
+      });
     }
 
     const parseResult = RequestUploadUrlSchema.safeParse(input);
@@ -69,6 +80,7 @@ export class RequestUploadUrlUseCase {
       originalFileName: validData.originalFileName,
       mimeType: validData.mimeType,
       fileSizeBytes: validData.fileSizeBytes,
+      origin: options?.origin,
     });
 
     const job = new TranscriptionJob({
