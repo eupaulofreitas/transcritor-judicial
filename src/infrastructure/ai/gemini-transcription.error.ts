@@ -1,3 +1,5 @@
+import { UpstreamErrorDiagnostics } from './gemini-diagnostics';
+
 export type GeminiTranscriptionErrorCode =
   | 'FILES_UPLOAD_FAILED'
   | 'INTERACTION_FAILED'
@@ -20,17 +22,20 @@ export type GeminiTranscriptionErrorCode =
 export class GeminiTranscriptionError extends Error {
   public readonly code: GeminiTranscriptionErrorCode;
   public readonly originalError?: unknown;
+  public readonly diagnostics?: UpstreamErrorDiagnostics;
   public readonly timestamp: string;
 
   constructor(
     message: string,
     code: GeminiTranscriptionErrorCode = 'UNKNOWN_ERROR',
-    originalError?: unknown
+    originalError?: unknown,
+    diagnostics?: UpstreamErrorDiagnostics
   ) {
     super(message);
     this.name = 'GeminiTranscriptionError';
     this.code = code;
     this.originalError = originalError;
+    this.diagnostics = diagnostics;
     this.timestamp = new Date().toISOString();
     Object.setPrototypeOf(this, new.target.prototype);
   }

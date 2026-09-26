@@ -11,6 +11,7 @@ import {
   WordTimestamp,
 } from '@/domain/entities/transcription-job';
 import { GeminiTranscriptionError } from './gemini-transcription.error';
+import { extractGeminiErrorDiagnostics } from './gemini-diagnostics';
 import { logStructured } from '@/infrastructure/logging/logger';
 
 /**
@@ -173,10 +174,26 @@ export class GeminiSpeechToTextAdapter implements SpeechToTextPort {
           },
         });
       } catch (uploadError) {
+        const diagnostics = extractGeminiErrorDiagnostics(uploadError, 'gemini_files_upload');
+        logStructured({
+          severity: 'ERROR',
+          message: 'Falha upstream ao fazer upload de arquivo na Gemini Files API',
+          operation: 'gemini_files_upload',
+          error: {
+            name: diagnostics.name,
+            code: diagnostics.code,
+            message: diagnostics.message,
+          },
+          upstreamStatus: diagnostics.status,
+          upstreamReason: diagnostics.reason,
+          upstreamDetails: diagnostics.details,
+        });
+
         throw new GeminiTranscriptionError(
           'Falha no upload do áudio para a Gemini Files API.',
           'FILES_UPLOAD_FAILED',
-          uploadError
+          uploadError,
+          diagnostics
         );
       }
 
@@ -216,10 +233,26 @@ export class GeminiSpeechToTextAdapter implements SpeechToTextPort {
           },
         });
       } catch (interactionError) {
+        const diagnostics = extractGeminiErrorDiagnostics(interactionError, 'gemini_interaction_create');
+        logStructured({
+          severity: 'ERROR',
+          message: 'Falha upstream ao submeter interação no Gemini Transcribe',
+          operation: 'gemini_interaction_create',
+          error: {
+            name: diagnostics.name,
+            code: diagnostics.code,
+            message: diagnostics.message,
+          },
+          upstreamStatus: diagnostics.status,
+          upstreamReason: diagnostics.reason,
+          upstreamDetails: diagnostics.details,
+        });
+
         throw new GeminiTranscriptionError(
           'Falha na chamada à Interaction API do Gemini Transcribe.',
           'INTERACTION_FAILED',
-          interactionError
+          interactionError,
+          diagnostics
         );
       }
 

@@ -18,6 +18,7 @@ import { MediaChunkingPort } from '@/application/ports/media-chunking.port';
 import { SpeechToTextPort } from '@/application/ports/speech-to-text.port';
 import { TranscriptionLeasePort } from '@/application/ports/transcription-lease.port';
 import { classifyError, ClassifiedError } from '@/domain/errors/error-classification';
+import { GeminiTranscriptionError } from '@/infrastructure/ai/gemini-transcription.error';
 import { logStructured } from '@/infrastructure/logging/logger';
 
 export interface JobRunnerDependencies {
@@ -164,6 +165,8 @@ export async function runTranscriptionJob(
   } catch (error: unknown) {
     const latencyMs = Date.now() - startTime;
     const classification = classifyError(error);
+    const upstreamDiagnostics =
+      error instanceof GeminiTranscriptionError ? error.diagnostics : undefined;
 
     if (classification.category === 'terminal') {
       logStructured({
@@ -171,6 +174,7 @@ export async function runTranscriptionJob(
         message: `Cloud Run Job encerrou com erro terminal: ${classification.message}`,
         transcriptionId,
         error: { code: classification.code, message: classification.message },
+        upstreamDiagnostics,
         latencyMs,
       });
 
@@ -188,6 +192,7 @@ export async function runTranscriptionJob(
       message: `Erro transitório no Cloud Run Job (permitindo retry do Job): ${classification.message}`,
       transcriptionId,
       error: { code: classification.code, message: classification.message },
+      upstreamDiagnostics,
       latencyMs,
     });
 
