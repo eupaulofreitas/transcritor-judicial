@@ -1,9 +1,9 @@
 # ESTADO DO PROJETO: TRANSCRITOR JUDICIAL
 
 **Data de Atualização:** 26 de Setembro de 2026  
-**Status do Projeto:** Homologado, Hardened (Revogação Server-Side Ativa) e Validado em Produção  
-**Versão / Tag do Frontend:** `d4e82eb` (container tag: `6612ec3`)  
-**Revisão Ativa do Cloud Run:** `transcritor-frontend-00005-lpb` (digest: `sha256:40d737db9483fbfdb3278552486752dfa99654124f60c07bb5cb55243d015b96`)  
+**Status do Projeto:** Homologado, Hardened (Logout Local de Dispositivo Único Ativo) e Validado em Produção  
+**Versão / Tag do Frontend:** `1a9c369` (container tag: `e319e20`)  
+**Revisão Ativa do Cloud Run:** `transcritor-frontend-00006-gz2` (digest: `sha256:9a81d2168ea3a6d9aa0740aaf57d8cc2b77de50fd127725efe06159c3a08aba7`)  
 
 ---
 
@@ -18,7 +18,7 @@
 | **URL Direta do Serviço Cloud Run** | `https://transcritor-frontend-1053580234978.southamerica-east1.run.app` |
 | **Ambiente de Hospedagem** | Firebase Hosting (Rewrite CDN) integrado ao Cloud Run Service (`transcritor-frontend`) |
 | **Repositório Git** | `C:\Users\Paulo Freitas\Documents\Antigravity\Transcritor` (`origin/main`) |
-| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00005-lpb` |
+| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00006-gz2` |
 | **Job Cloud Run Ativo** | `transcription-job` (digest `sha256:654f00e9f092220e538835a23a01f90c6fdd0b5faf977ba49a3f05742a7474a8`) |
 
 ---
@@ -166,14 +166,16 @@ Executado teste de concorrência com usuário técnico simultâneo em duas sess�
 Todos os comandos de validação foram executados localmente e remotamente com sucesso absoluto:
 - `npm run lint`: **0 erros, 0 warnings**
 - `npm run typecheck`: **0 erros de tipagem TypeScript**
-- `npm run test`: **30 suítes aprovadas, 228 testes unitários/integração aprovados (100% de sucesso)**
+- `npm run test`: **31 suítes aprovadas, 231 testes unitários/integração aprovados (100% de sucesso)**
 - `npm run build`: **Compilação de produção Next.js 16 (Turbopack) concluída com sucesso**
 - `npm run build:worker`: **Bundle esbuild do worker concluído (`dist/worker/job.js` - 127.4 kB)**
 - `npm run build:dispatcher`: **Bundle esbuild do dispatcher concluído (`dist/worker/server.js` - 52.1 kB)**
-- `tests/e2e/verify_multitenant_media_and_cleanup.ts`: **13 testes aprovados contra a URL de produção publicada (streaming Range 206, isolamento multi-tenant, bloqueio de query token, logout com revogação via revokeRefreshTokens e bloqueio pós-revogação)**
+- `tests/e2e/verify_multidevice_session_logout.ts`: **Aprovado contra a URL de produção publicada (comprovando que logout no Dispositivo A não desconecta o Dispositivo B)**
+- `tests/e2e/verify_multitenant_media_and_cleanup.ts`: **13 testes aprovados contra a URL de produção publicada (streaming Range 206, isolamento multi-tenant, bloqueio de query token, logout local e revogação administrativa)**
 
 ---
 
 ## 8. Pendências e Próximos Passos
 - **Nenhuma pendência técnica, de segurança, de documentação ou de usabilidade restante.**
-- A aplicação encontra-se 100% endurecida, com semântica precisa de JWT assinado, revogação server-side no logout, validação recente de `auth_time`, credenciais dinâmicas em runtime e sem qualquer vazamento de dados em logs.
+- A aplicação encontra-se 100% endurecida, com semântica precisa de JWT assinado, logout restrito ao dispositivo atual, revogação global isolada para resposta a incidentes, validação recente de `auth_time`, credenciais dinâmicas em runtime e sem qualquer vazamento de dados em logs.
+
