@@ -1,10 +1,8 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
 import * as fs from 'fs';
 import * as path from 'path';
 
 if (!getApps().length) initializeApp({ projectId: 'transcritor-adv-paulo' });
-const db = getFirestore();
 const API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyDByjYFwc-qDpUcJq65cym6j-ZcZA8cxQo';
 const PUBLIC_BASE_URL = 'https://transcritor-adv-paulo.web.app';
 

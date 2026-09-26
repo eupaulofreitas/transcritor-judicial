@@ -192,7 +192,22 @@ async function runE2E() {
 
     // STEP 6: MONITOR ASYNCHRONOUS PIPELINE (Cloud Tasks -> Worker -> Cloud Run Job -> Gemini)
     console.log('6. Monitorando pipeline assíncrono real via API e Firestore...');
-    let jobData: any = null;
+    interface E2EJobResponse {
+      status: string;
+      progress?: {
+        stage?: string;
+        percent?: number;
+        estimatedRemainingSeconds?: number | null;
+      };
+      audioMetadata?: {
+        durationSeconds?: number;
+      };
+      result?: {
+        fullText?: string;
+        speakers?: Array<{ speakerId: string; displayName?: string; role?: string; manuallyConfirmed?: boolean }>;
+      };
+    }
+    let jobData: E2EJobResponse | null = null;
     const startTime = Date.now();
     const maxWaitMs = 180000; // 3 minutes timeout
 
@@ -204,7 +219,7 @@ async function runE2E() {
       });
 
       if (pollRes.ok) {
-        jobData = await pollRes.json();
+        jobData = (await pollRes.json()) as E2EJobResponse;
         const stage = jobData.progress?.stage || 'iniciando';
         const percent = jobData.progress?.percent ?? 0;
         const eta = jobData.progress?.estimatedRemainingSeconds ?? 'calculando';
@@ -327,8 +342,10 @@ async function runE2E() {
     if (!patchSpeakerRes.ok) {
       throw new Error(`Falha ao identificar falante: HTTP ${patchSpeakerRes.status}`);
     }
-    const updatedJobData = await patchSpeakerRes.json();
-    const updatedSpeaker = updatedJobData.result?.speakers?.find((s: any) => s.speakerId === 'spk:0');
+    const updatedJobData = (await patchSpeakerRes.json()) as {
+      result?: { speakers?: Array<{ speakerId: string; displayName?: string; role?: string; manuallyConfirmed?: boolean }> };
+    };
+    const updatedSpeaker = updatedJobData.result?.speakers?.find((s) => s.speakerId === 'spk:0');
     console.log(`   Falante atualizado: ${updatedSpeaker?.displayName} — ${updatedSpeaker?.role} (Confirmado: ${updatedSpeaker?.manuallyConfirmed})`);
     console.log('   ✔ Identificação manual persistida com sucesso!\n');
 
@@ -346,13 +363,15 @@ async function runE2E() {
     console.log(`   Resposta de exclusão: ${JSON.stringify(deleteResult)}`);
 
     // Verify doc is deleted in Firestore
-    const checkDoc = await db.collection('transcriptions').doc(transcriptionId).get();
-    console.log(`   Documento ainda existe no Firestore? ${checkDoc.exists ? 'SIM (ERRO)' : 'NÃO (DELETADO COM SUCESSO)'}`);
-    if (checkDoc.exists) {
-      throw new Error('Documento não foi removido do Firestore!');
+    if (transcriptionId) {
+      const checkDoc = await db.collection('transcriptions').doc(transcriptionId).get();
+      console.log(`   Documento ainda existe no Firestore? ${checkDoc.exists ? 'SIM (ERRO)' : 'NÃO (DELETADO COM SUCESSO)'}`);
+      if (checkDoc.exists) {
+        throw new Error('Documento não foi removido do Firestore!');
+      }
+      console.log('   ✔ Sessão sintética, subcoleções e mídias limpas de forma idempotente e segura!\n');
+      transcriptionId = null; // Marked as deleted
     }
-    console.log('   ✔ Sessão sintética, subcoleções e mídias limpas de forma idempotente e segura!\n');
-    transcriptionId = null; // Marked as deleted
 
     // STEP 11: PRESERVATION CHECK OF ORIGINAL FAILED SESSION
     console.log('11. Verificando Preservação da Sessão Histórica Original...');
