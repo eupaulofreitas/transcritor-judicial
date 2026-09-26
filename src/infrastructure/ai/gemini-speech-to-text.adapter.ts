@@ -110,7 +110,10 @@ export class GeminiSpeechToTextAdapter implements SpeechToTextPort {
       this.client = config.client;
     } else {
       // Safe initialization using SDK conventions without hardcoded keys
-      const apiKey = config.apiKey || process.env.GEMINI_API_KEY;
+      const rawKey = config.apiKey || process.env.GEMINI_API_KEY;
+      const apiKey = rawKey
+        ? rawKey.replace(/^\uFEFF/, '').trim()
+        : undefined;
       this.client = (new GoogleGenAI(apiKey ? { apiKey } : {})) as unknown as GeminiClientLike;
     }
   }

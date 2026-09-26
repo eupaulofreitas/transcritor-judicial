@@ -27,6 +27,10 @@ export function sanitizeUpstreamString(text: string): string {
   const envKey = process.env.GEMINI_API_KEY;
   if (envKey && envKey.length > 5) {
     sanitized = sanitized.split(envKey).join('[REDACTED_API_KEY]');
+    const strippedKey = envKey.replace(/^\uFEFF/, '').trim();
+    if (strippedKey && strippedKey !== envKey && strippedKey.length > 5) {
+      sanitized = sanitized.split(strippedKey).join('[REDACTED_API_KEY]');
+    }
   }
 
   // 2. Redact standard Google API Key pattern: AIza[0-9A-Za-z-_]{28,40}
