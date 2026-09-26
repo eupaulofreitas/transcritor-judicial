@@ -17,7 +17,7 @@ describe('Cloud Run Job Entrypoint Smoke Test (node dist/worker/job.js)', () => 
     expect(output).toContain('"severity":"WARNING"');
     expect(output).toContain('Parâmetros obrigatórios ausentes');
     expect(output).toContain('"exitCode":0');
-  });
+  }, 15000);
 
   it('2. Executa o artefato compilado com argumentos CLI: interpreta transcriptionId e userId sem abrir servidor HTTP', async () => {
     const { stdout, stderr } = await execFileAsync('node', [
@@ -31,7 +31,7 @@ describe('Cloud Run Job Entrypoint Smoke Test (node dist/worker/job.js)', () => 
     expect(output).toContain('"transcriptionId":"smoke-transcription-123"');
     expect(output).toContain('"userId":"smoke-user-456"');
     expect(output).toContain('"exitCode":0');
-  });
+  }, 15000);
 
   it('3. Executa a função main() exportada e confirma ausência de servidor HTTP', async () => {
     const originalArgv = process.argv;

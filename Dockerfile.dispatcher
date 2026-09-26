@@ -1,0 +1,41 @@
+# Multi-stage build for Cloud Run Service HTTP dispatcher
+# Stage 1: Build dispatcher bundle
+FROM node:20-bookworm-slim AS builder
+
+WORKDIR /app
+
+# Install all dependencies (including devDependencies required for bundling)
+COPY package*.json ./
+RUN npm ci
+
+# Copy source code and TypeScript config
+COPY tsconfig.json ./
+COPY src ./src
+
+# Bundle HTTP dispatcher server into dist/worker/server.js
+RUN npm run build:dispatcher
+
+# Stage 2: Production runtime image for Cloud Run Service dispatcher
+FROM node:20-bookworm-slim AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=8080
+
+# Install production dependencies only (no FFmpeg needed for HTTP dispatcher)
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+# Copy compiled dispatcher bundle from builder
+COPY --from=builder /app/dist/worker/server.js ./dist/worker/server.js
+
+# Ensure non-root execution
+RUN chown -R node:node /app
+
+USER node
+
+EXPOSE 8080
+
+# Cloud Run Service Entrypoint: starts HTTP server
+CMD ["node", "dist/worker/server.js"]
