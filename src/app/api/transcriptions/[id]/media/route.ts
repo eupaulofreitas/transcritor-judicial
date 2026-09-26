@@ -60,7 +60,7 @@ async function authenticateMediaRequest(request: NextRequest): Promise<{ uid: st
 
     try {
       const auth = getAdminAuth();
-      const decoded = await auth.verifyIdToken(token);
+      const decoded = await auth.verifyIdToken(token, true);
       return { uid: decoded.uid };
     } catch {
       throw new Error('UNAUTHORIZED');

@@ -51,7 +51,7 @@ export async function PATCH(
   context: RouteContext
 ) {
   try {
-    const authUser = await authenticateRequest(request);
+    const authUser = await authenticateRequest(request, { checkRevoked: true });
     const { id } = await context.params;
     const body = await request.json();
 
@@ -89,7 +89,7 @@ export async function DELETE(
   context: RouteContext
 ) {
   try {
-    const authUser = await authenticateRequest(request);
+    const authUser = await authenticateRequest(request, { checkRevoked: true });
     const { id } = await context.params;
 
     const repository = getTranscriptionRepository();

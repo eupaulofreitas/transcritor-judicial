@@ -1,21 +1,39 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
 if (!getApps().length) initializeApp({ projectId: 'transcritor-adv-paulo' });
+const adminAuth = getAuth();
 const API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyDByjYFwc-qDpUcJq65cym6j-ZcZA8cxQo';
 const PUBLIC_BASE_URL = 'https://transcritor-adv-paulo.web.app';
 
 async function main() {
-  console.log('1. Logando como browser_e2e_user@transcritor.local...');
+  const email = 'browser_e2e_user@transcritor.local';
+  const runtimePassword = crypto.randomBytes(16).toString('hex') + 'Aa1!';
+
+  // Provision or reset user password dynamically in runtime via Admin SDK
+  let userRecord;
+  try {
+    userRecord = await adminAuth.getUserByEmail(email);
+    await adminAuth.updateUser(userRecord.uid, { password: runtimePassword });
+  } catch {
+    userRecord = await adminAuth.createUser({ email, password: runtimePassword, displayName: 'Browser E2E User' });
+  }
+
+  console.log(`1. Autenticando usuário de teste (${email})...`);
   const loginRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'browser_e2e_user@transcritor.local', password: 'BrowserTestPassword123!', returnSecureToken: true }),
+    body: JSON.stringify({ email, password: runtimePassword, returnSecureToken: true }),
   });
+  if (!loginRes.ok) {
+    throw new Error(`Falha no login com credencial temporária: HTTP ${loginRes.status}`);
+  }
   const loginData = await loginRes.json();
   const idToken = loginData.idToken;
-  console.log('   Logado com sucesso! UID:', loginData.localId);
+  console.log('   Autenticado com sucesso via credencial de runtime! UID:', loginData.localId);
 
   const fixturePath = path.resolve(process.cwd(), 'tests/fixtures/test_speech.wav');
   const wavBuffer = fs.readFileSync(fixturePath);

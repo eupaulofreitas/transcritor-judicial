@@ -19,12 +19,20 @@ vi.mock('@/infrastructure/firebase/firebase-admin', () => ({
       }
       throw new Error('Invalid token');
     }),
-    verifySessionCookie: vi.fn(async (cookie: string) => {
+    verifySessionCookie: vi.fn(async (cookie: string, checkRevoked?: boolean) => {
       if (cookie === 'valid-user-1-cookie') {
         return { uid: 'user-1' };
       }
       if (cookie === 'valid-user-2-cookie') {
         return { uid: 'user-2' };
+      }
+      if (cookie === 'revoked-user-1-cookie') {
+        if (checkRevoked) {
+          throw Object.assign(new Error('Session cookie has been revoked'), {
+            code: 'auth/session-cookie-revoked',
+          });
+        }
+        return { uid: 'user-1' };
       }
       throw new Error('Invalid session cookie');
     }),
@@ -223,5 +231,17 @@ describe('GET /api/transcriptions/[id]/media (Hardened Streaming & Cookie Authen
     expect(res.status).toBe(404);
     const body = await res.json();
     expect(body.error).toContain('não encontrado no armazenamento');
+  });
+
+  it('11. cookie __session revogado é rejeitado com status 401 (checkRevoked ativo)', async () => {
+    await repository.save(createTestJob());
+
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=revoked-user-1-cookie',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
+    expect(res.status).toBe(401);
   });
 });

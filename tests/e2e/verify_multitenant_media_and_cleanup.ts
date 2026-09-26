@@ -2,6 +2,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import * as crypto from 'crypto';
 
 const PROJECT_ID = 'transcritor-adv-paulo';
 const PUBLIC_BASE_URL = 'https://transcritor-adv-paulo.web.app';
@@ -16,6 +17,10 @@ if (!getApps().length) {
 const auth = getAuth();
 const db = getFirestore();
 const storage = getStorage();
+
+function generateSecurePassword(): string {
+  return crypto.randomBytes(16).toString('hex') + 'Aa1!';
+}
 
 function createSyntheticWavBuffer(durationSec = 3): Buffer {
   const sampleRate = 16000;
@@ -48,6 +53,7 @@ function createSyntheticWavBuffer(durationSec = 3): Buffer {
 async function getOrRegisterUser(email: string, password: string, displayName: string): Promise<string> {
   try {
     const user = await auth.getUserByEmail(email);
+    await auth.updateUser(user.uid, { password });
     return user.uid;
   } catch {
     const user = await auth.createUser({
@@ -71,7 +77,7 @@ async function getIdTokenForUser(email: string, password: string): Promise<strin
 
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(`Failed to sign in ${email}: ${JSON.stringify(data)}`);
+    throw new Error(`Failed to sign in ${email}: status ${res.status}`);
   }
   return data.idToken;
 }
@@ -91,7 +97,7 @@ async function createSessionCookieOnFrontend(idToken: string): Promise<string> {
   }
   const match = setCookie.match(/__session=([^;]+)/);
   if (!match) {
-    throw new Error(`__session cookie not found in set-cookie: ${setCookie}`);
+    throw new Error('__session cookie not found in Set-Cookie header');
   }
   return match[1];
 }
@@ -102,9 +108,9 @@ async function run() {
   console.log('==================================================');
 
   const ownerEmail = 'e2e_owner_' + Date.now() + '@transcritor.local';
-  const ownerPassword = 'OwnerTestPassword123!';
+  const ownerPassword = generateSecurePassword();
   const attackerEmail = 'e2e_attacker_' + Date.now() + '@transcritor.local';
-  const attackerPassword = 'AttackerTestPassword123!';
+  const attackerPassword = generateSecurePassword();
   const testSessionId = 'e2e-session-' + Date.now();
 
   let ownerUid = '';
@@ -337,6 +343,59 @@ async function run() {
       throw new Error(`Expected 404, got ${resNotFound.status}`);
     }
     console.log('PASS: Non-existent session returns 404.');
+
+    // ------------------------------------------------------------------
+    // TEST 11: Server-Side Logout & Revocation (DELETE /api/auth/session) -> 200 + Clear Cookie
+    // ------------------------------------------------------------------
+    console.log('\n[Test 11] Server-side logout and revocation via DELETE /api/auth/session...');
+    const resLogout = await fetch(`${PUBLIC_BASE_URL}/api/auth/session`, {
+      method: 'DELETE',
+      headers: { Cookie: `__session=${ownerSessionCookie}` },
+    });
+    console.log(`Status: ${resLogout.status} (Expected: 200)`);
+    if (!resLogout.ok) {
+      throw new Error(`Logout falhou! Esperado 200, recebido ${resLogout.status}`);
+    }
+    const logoutSetCookie = resLogout.headers.get('set-cookie');
+    console.log(`Logout Set-Cookie header presente: ${Boolean(logoutSetCookie)}`);
+    if (!logoutSetCookie || !logoutSetCookie.includes('Max-Age=0')) {
+      throw new Error('Logout deve retornar Set-Cookie com Max-Age=0 para limpar o cookie do navegador.');
+    }
+    console.log('PASS: Logout server-side executado e cookie limpo com sucesso.');
+
+    // ------------------------------------------------------------------
+    // TEST 12: Subsequent Access to Sensitive Media Route with Revoked Session Cookie -> 401
+    // ------------------------------------------------------------------
+    console.log('\n[Test 12] Accessing sensitive /media endpoint with revoked session cookie...');
+    const resRevokedMedia = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/${testSessionId}/media`, {
+      headers: { Cookie: `__session=${ownerSessionCookie}` },
+    });
+    console.log(`Status: ${resRevokedMedia.status} (Expected: 401 Unauthorized)`);
+    if (resRevokedMedia.status !== 401) {
+      throw new Error(`FALHA DE SEGURANÇA: Sessão revogada ainda conseguiu acessar mídia! Esperado 401, recebido ${resRevokedMedia.status}`);
+    }
+    console.log('PASS: Acesso pós-revogação rejeitado com 401 Unauthorized (checkRevoked: true ativo).');
+
+    // ------------------------------------------------------------------
+    // TEST 13: Subsequent Access to Sensitive Mutation (PATCH) with Revoked Token -> 401
+    // ------------------------------------------------------------------
+    console.log('\n[Test 13] Accessing sensitive PATCH endpoint with revoked credentials...');
+    const resRevokedPatch = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/${testSessionId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerIdToken}`,
+      },
+      body: JSON.stringify({
+        speakerId: 'speaker_0',
+        displayName: 'Nome pós-revogação',
+      }),
+    });
+    console.log(`Status: ${resRevokedPatch.status} (Expected: 401 Unauthorized)`);
+    if (resRevokedPatch.status !== 401) {
+      throw new Error(`FALHA DE SEGURANÇA: Token revogado ainda conseguiu executar mutação sensível! Esperado 401, recebido ${resRevokedPatch.status}`);
+    }
+    console.log('PASS: Mutação sensível pós-revogação rejeitada com 401 Unauthorized.');
 
   } finally {
     // ------------------------------------------------------------------

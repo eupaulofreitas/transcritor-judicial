@@ -50,10 +50,21 @@ export async function POST(request: NextRequest) {
     }
 
     const auth = getAdminAuth();
-    // Validate ID token before creating session cookie
+    // Validate ID token signature and claims before creating session cookie
     const decodedIdToken = await auth.verifyIdToken(idToken);
 
-    // Create secure Firebase session cookie
+    // Enforce recent authentication per Firebase official security rules:
+    // Only process if the user recently signed in (auth_time within the last 5 minutes).
+    const authTimeSec = decodedIdToken.auth_time;
+    const currentSec = Math.floor(Date.now() / 1000);
+    if (typeof authTimeSec === 'number' && currentSec - authTimeSec > 5 * 60) {
+      return NextResponse.json(
+        { error: 'Autenticação recente necessária para criar a sessão (auth_time expirado).' },
+        { status: 401 }
+      );
+    }
+
+    // Create session cookie: a server-side signed JWT issued by Firebase Admin SDK
     const sessionCookie = await auth.createSessionCookie(idToken, {
       expiresIn: SESSION_EXPIRY_MS,
     });
@@ -85,9 +96,39 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE() {
-  const response = NextResponse.json({ status: 'success' });
-  // Invalidate and remove __session cookie
+export async function DELETE(request: NextRequest) {
+  let revoked = false;
+  try {
+    const sessionCookie = request.cookies.get('__session')?.value;
+    const auth = getAdminAuth();
+
+    if (sessionCookie && !sessionCookie.startsWith('mock-')) {
+      // Decode user without checkRevoked to identify the UID even if partially invalidated
+      const decoded = await auth.verifySessionCookie(sessionCookie, false).catch(() => null);
+      if (decoded?.uid) {
+        await auth.revokeRefreshTokens(decoded.uid);
+        revoked = true;
+      }
+    } else {
+      // Fallback: check if Bearer token was provided in header
+      const authHeader = request.headers.get('authorization');
+      if (authHeader?.startsWith('Bearer ')) {
+        const token = authHeader.substring(7).trim();
+        if (!token.startsWith('mock-')) {
+          const decoded = await auth.verifyIdToken(token, false).catch(() => null);
+          if (decoded?.uid) {
+            await auth.revokeRefreshTokens(decoded.uid);
+            revoked = true;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Falha não impeditiva ao revogar refresh tokens no logout:', err);
+  }
+
+  const response = NextResponse.json({ status: 'success', revoked });
+  // Invalidate and remove __session cookie from browser
   response.cookies.set({
     name: '__session',
     value: '',

@@ -23,20 +23,41 @@
 
 ---
 
-## 2. Hardening de Segurança da Rota de Mídia: Eliminação de JWT em Query String
+## 2. Arquitetura e Hardening de Sessão: Firebase Session Cookie Server-Side
 
-### 2.1 Diagnóstico e Vulnerabilidade Eliminada
-Anteriormente, o carregamento de mídia para `<audio>` e `<video>` utilizava o parâmetro de query string `?token=<Firebase ID Token>`. Embora funcional, a transmissão de credenciais sensíveis na URL viola as melhores práticas de segurança da informação (exposição em logs de proxy, CDN, histórico de navegação e cabeçalhos Referer).
+### 2.1 Semântica Técnica do Firebase Session Cookie
+- **Natureza do Cookie:** O Firebase Session Cookie **NÃO é criptografado**. Trata-se de um **JWT assinado** digitalmente pelo Google via algoritmo assimétrico **RS256** utilizando as chaves privadas do Firebase Authentication.
+- **Emissão Server-Side:** Emitido exclusivamente no backend pelo Firebase Admin SDK através do método `adminAuth.createSessionCookie(idToken, { expiresIn: 5 dias })`.
+- **Atributos de Proteção:**
+  - `HttpOnly: true` — impede leitura ou exfiltração via JavaScript (mitigação contra XSS);
+  - `Secure: true` — trafega exclusivamente sob canal TLS criptografado (HTTPS) em produção;
+  - `SameSite: 'lax'` — protege contra ataques de CSRF mantendo compatibilidade com navegações padrão;
+  - `Path: '/'` — acessível em todas as rotas da aplicação;
+  - `Name: '__session'` — única chave de cookie preservada e repassada pelo CDN do Firebase Hosting ao serviço Cloud Run em regras de rewrite.
 
-### 2.2 Mecanismo Definitivo de Autenticação
-Em estrita conformidade com a arquitetura Next.js Server-Side e as diretrizes do Firebase Authentication:
-1. **Login no Cliente:** O cliente autentica-se normalmente pelo Firebase Client SDK e obtém o ID token de curta duração.
-2. **Sincronização de Sessão:** O cliente dispara um `POST /api/auth/session` enviando o ID token.
-3. **Criação de Session Cookie pelo Firebase Admin:** O backend valida o ID token e invoca `adminAuth.createSessionCookie(idToken, { expiresIn: 5 dias })`.
-4. **Cookie Seguro `__session`:** O cookie é emitido com as flags `HttpOnly: true`, `Secure: true`, `SameSite: 'lax'` e `Path: '/'`. O nome obrigatório `__session` foi rigorosamente adotado por ser a única chave de cookie que o Firebase Hosting CDN encaminha para o backend Cloud Run em regras de rewrite.
-5. **Carregamento Nativo Transparente:** O navegador anexa automaticamente o cookie `__session` em qualquer requisição same-origin feita pelos elementos nativos `<audio>` e `<video>`, dispensando tokens em query string.
-6. **Rejeição Estrita de Tokens na URL:** A rota `/api/transcriptions/[id]/media` rejeita terminantemente requisições com `?token=...` desacompanhadas de cookie de sessão válido ou header `Authorization: Bearer`, retornando **HTTP 401 Unauthorized**.
-7. **Logout Seguro:** No logout, o cliente chama `DELETE /api/auth/session`, invalidando e removendo o cookie com `maxAge: 0`.
+### 2.2 Criação Segura da Sessão (`POST /api/auth/session`)
+1. **Verificação de ID Token:** O backend valida a assinatura do Firebase ID Token fornecido pelo cliente.
+2. **Checagem de `auth_time` Recente:** Em estrito alinhamento com as diretrizes oficiais de segurança do Firebase Authentication, o backend verifica se a autenticação original ocorreu nos últimos 5 minutos (`(currentSec - auth_time) <= 300`). Caso o `auth_time` seja anterior a 5 minutos, a requisição é rejeitada com **HTTP 401**, exigindo reautenticação recente do usuário para emissão de nova sessão de longa duração.
+3. **Emissão e Set-Cookie:** Após a validação das claims e do `auth_time`, o session cookie de 5 dias é gerado e configurado no cabeçalho `Set-Cookie`.
+
+### 2.3 Política de Revogação e Logout Server-Side (`DELETE /api/auth/session`)
+- **Revogação Real Server-Side:** O logout não se limita a apagar o cookie no navegador. Ao receber `DELETE /api/auth/session`:
+  1. O backend inspeciona o cookie `__session` (ou header `Authorization: Bearer`), decodifica o payload e identifica o `uid` do usuário;
+  2. Executa `adminAuth.revokeRefreshTokens(uid)` no Firebase Authentication, invalidando todas as sessões e tokens emitidos para esse usuário anteriores à marca temporal atual (`validSince`);
+  3. Responde com `Set-Cookie` para `__session` com `maxAge: 0`, instruindo a remoção imediata no cliente.
+- **Checagem de Revogação Estratégica (`checkRevoked: true`):**
+  - **Trade-off Latência/Custo:** A verificação de revogação exige round-trip de rede aos servidores do Google Identity Toolkit. Portanto, aplicar `checkRevoked: true` indiscriminadamente em polling frequente de listagem introduziria latência e consumo de quota desnecessários.
+  - **Rotas Sensíveis (com `checkRevoked: true` obrigatório):**
+    - Streaming de mídia (`GET /api/transcriptions/[id]/media`);
+    - Exclusão segura de sessão (`DELETE /api/transcriptions/[id]`);
+    - Alteração manual de falantes (`PATCH /api/transcriptions/[id]`).
+  - **Rotas de Consulta / Polling:** Mantêm validação local stateless de assinatura e expiração do JWT, garantindo alta performance e segurança perimétrica.
+- **Rejeição Terminante de Token na Query String:** A rota de mídia rejeita qualquer tentativa de autenticação via `?token=...` na URL, respondendo **HTTP 401 Unauthorized**.
+
+### 2.4 Higiene de Credenciais e Logs
+- Senhas técnicas hardcoded foram 100% erradicadas dos scripts E2E (`tests/e2e/`).
+- Todas as credenciais de teste são geradas dinamicamente em runtime através de `crypto.randomBytes(16).toString('hex') + 'Aa1!'`.
+- Senhas, ID tokens e valores de session cookie são categoricamente omitidos de logs, mensagens de erro e saídas de terminal.
 
 ---
 
@@ -84,7 +105,7 @@ Realizado teste completo com interação visual real sobre a URL pública de pro
 
 ---
 
-## 5. Auditoria de Segurança Multi-Tenant e Range Streaming
+## 5. Auditoria de Segurança Multi-Tenant, Streaming e Revogação
 
 Executado via suíte automatizada `tests/e2e/verify_multitenant_media_and_cleanup.ts` contra o ambiente publicado:
 
@@ -100,6 +121,9 @@ Executado via suíte automatizada `tests/e2e/verify_multitenant_media_and_cleanu
 | **Test 8** | Requisição direta Range (`bytes=0-1023`) no Cloud Run | HTTP 206 Partial Content | **PASS** (`Content-Range: bytes 0-1023/...`, 1024 bytes) |
 | **Test 9** | Requisição Range de Seek (`bytes=1024-2047`) no Cloud Run | HTTP 206 Partial Content | **PASS** (`Content-Range: bytes 1024-2047/...`, 1024 bytes) |
 | **Test 10** | Requisição de mídia para sessão inexistente | HTTP 404 Not Found | **PASS** |
+| **Test 11** | Logout Server-Side (`DELETE /api/auth/session`) | HTTP 200 OK + `Max-Age=0` | **PASS** (Cookie removido e refresh tokens revogados) |
+| **Test 12** | Acesso a `/media` após revogação de sessão | HTTP 401 Unauthorized | **PASS** (`checkRevoked: true` rejeitou sessão revogada) |
+| **Test 13** | Mutação sensível (`PATCH`) após revogação de sessão | HTTP 401 Unauthorized | **PASS** (`checkRevoked: true` rejeitou credencial revogada) |
 
 ---
 

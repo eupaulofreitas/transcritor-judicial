@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -16,18 +17,21 @@ if (!getApps().length) {
 const db = getFirestore();
 const adminAuth = getAuth();
 
+function generateSecurePassword(): string {
+  return crypto.randomBytes(16).toString('hex') + 'Aa1!';
+}
+
 // Helper to register an authenticated test user and obtain a real Firebase ID token
 async function createTestUserAndGetToken(emailPrefix: string): Promise<{ uid: string; email: string; idToken: string }> {
   const email = `${emailPrefix}_${Date.now()}@transcritor.local`;
-  const password = 'TestPassword123!';
+  const password = generateSecurePassword();
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, returnSecureToken: true }),
   });
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Falha ao registrar usuário de teste: ${errText}`);
+    throw new Error(`Falha ao registrar usuário de teste: HTTP ${res.status}`);
   }
   const data = await res.json();
   return { uid: data.localId, email, idToken: data.idToken };
@@ -54,7 +58,7 @@ async function createSessionCookie(baseUrl: string, idToken: string): Promise<st
   // Parse __session value
   const match = rawSetCookie.match(/__session=([^;]+)/);
   if (!match) {
-    throw new Error(`Cookie __session não encontrado no Set-Cookie: ${rawSetCookie}`);
+    throw new Error('Cookie __session não encontrado no cabeçalho Set-Cookie.');
   }
   return match[1];
 }
@@ -373,8 +377,39 @@ async function runE2E() {
       transcriptionId = null; // Marked as deleted
     }
 
-    // STEP 11: PRESERVATION CHECK OF ORIGINAL FAILED SESSION
-    console.log('11. Verificando Preservação da Sessão Histórica Original...');
+    // STEP 11: SERVER-SIDE LOGOUT & REVOCATION VERIFICATION
+    console.log('11. Testando Logout Server-Side e Revogação de Sessão...');
+    const logoutRes = await fetch(`${PUBLIC_BASE_URL}/api/auth/session`, {
+      method: 'DELETE',
+      headers: { Cookie: `__session=${ownerSessionCookie}` },
+    });
+    console.log(`   Status do logout: ${logoutRes.status} (esperado 200)`);
+    if (!logoutRes.ok) {
+      throw new Error(`Falha no logout server-side: HTTP ${logoutRes.status}`);
+    }
+    const logoutSetCookie = logoutRes.headers.get('set-cookie');
+    if (!logoutSetCookie || !logoutSetCookie.includes('Max-Age=0')) {
+      throw new Error('Logout deve retornar Set-Cookie com Max-Age=0 para expirar o cookie no cliente.');
+    }
+    console.log('   ✔ Logout executado: refresh tokens revogados e cookie limpo.');
+
+    // Verify subsequent access with revoked token/cookie fails with 401
+    const postLogoutPatchRes = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/00000000-0000-0000-0000-000000000000`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${owner.idToken}`,
+      },
+      body: JSON.stringify({ speakerId: 'spk:0', displayName: 'Teste Pós Revogação' }),
+    });
+    console.log(`   Tentativa pós-revogação em rota sensível: HTTP ${postLogoutPatchRes.status} (esperado 401 Unauthorized)`);
+    if (postLogoutPatchRes.status !== 401) {
+      throw new Error(`FALHA DE SEGURANÇA: Token revogado não foi rejeitado com 401! Status: ${postLogoutPatchRes.status}`);
+    }
+    console.log('   ✔ Validação pós-revogação aprovada: credenciais revogadas retornam 401 Unauthorized!\n');
+
+    // STEP 12: PRESERVATION CHECK OF ORIGINAL FAILED SESSION
+    console.log('12. Verificando Preservação da Sessão Histórica Original...');
     const originalSessionId = '09681e7c-9dd6-4832-bb32-95140c4bd667';
     const originalDoc = await db.collection('transcriptions').doc(originalSessionId).get();
     console.log(`   Sessão original ${originalSessionId} preservada? ${originalDoc.exists ? 'SIM (PRESERVADA)' : 'NÃO (ERRO CRÍTICO)'}`);
