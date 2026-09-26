@@ -1,6 +1,6 @@
 # Multi-stage build for Cloud Run Job worker
 # Stage 1: Build worker bundle
-FROM node:20-bookworm-slim AS builder
+FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -16,7 +16,7 @@ COPY src ./src
 RUN npm run build:worker
 
 # Stage 2: Production runtime image for Cloud Run Jobs
-FROM node:20-bookworm-slim AS runner
+FROM node:24-bookworm-slim AS runner
 
 WORKDIR /app
 
