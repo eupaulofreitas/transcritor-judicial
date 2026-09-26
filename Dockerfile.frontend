@@ -23,7 +23,7 @@ ENV NEXT_PUBLIC_FIREBASE_APP_ID=1:1053580234978:web:29575fa47d9d8062d00ebb
 # Build Next.js application with standalone output
 RUN npm run build
 
-# Stage 2: Minimal Production Runtime
+# Stage 2: Production Runtime with full external package dependencies
 FROM node:24-bookworm-slim AS runner
 
 WORKDIR /app
@@ -31,6 +31,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
 ENV HOSTNAME="0.0.0.0"
+
+# Install production dependencies so serverExternalPackages (e.g. @google-cloud/tasks protos) are fully present
+COPY package*.json ./
+RUN npm ci --omit=dev
 
 # Copy standalone build output and static assets
 COPY --from=builder /app/.next/standalone ./
