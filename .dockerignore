@@ -1,0 +1,50 @@
+# Version control
+.git
+.gitignore
+
+# Dependencies & build outputs
+node_modules
+.next
+dist
+build
+coverage
+.vitest
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets, certificates, and local configurations
+.env
+.env*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Credential and key files (specific patterns to preserve package*.json)
+application_default_credentials.json
+service-account*.json
+service_account*.json
+credentials*.json
+credential*.json
+adc*.json
+
+# Cloud SDK and tooling state directories
+.gcloud/
+.config/gcloud/
+.firebase/
+.firebase-tools.json
+
+# Tests and documentation
+tests
+docs
+*.md
+
+# Logs and misc
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.DS_Store
+.vercel
