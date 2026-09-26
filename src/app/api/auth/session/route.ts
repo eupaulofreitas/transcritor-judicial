@@ -96,39 +96,16 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE(request: NextRequest) {
-  let revoked = false;
-  try {
-    const sessionCookie = request.cookies.get('__session')?.value;
-    const auth = getAdminAuth();
+export async function DELETE(request?: NextRequest) {
+  void request;
+  // Logout local (apenas do dispositivo atual):
+  // Remove exclusivamente o cookie __session do navegador atual emitindo Set-Cookie com Max-Age=0.
+  // A revogação global via revokeRefreshTokens(uid) NÃO é executada neste endpoint para garantir
+  // que sessões ativas simultâneas do mesmo usuário em outros dispositivos permaneçam conectadas.
+  // A revogação global é reservada para incidentes de segurança e ações explícitas (session-revocation.ts).
+  const response = NextResponse.json({ status: 'success' });
 
-    if (sessionCookie && !sessionCookie.startsWith('mock-')) {
-      // Decode user without checkRevoked to identify the UID even if partially invalidated
-      const decoded = await auth.verifySessionCookie(sessionCookie, false).catch(() => null);
-      if (decoded?.uid) {
-        await auth.revokeRefreshTokens(decoded.uid);
-        revoked = true;
-      }
-    } else {
-      // Fallback: check if Bearer token was provided in header
-      const authHeader = request.headers.get('authorization');
-      if (authHeader?.startsWith('Bearer ')) {
-        const token = authHeader.substring(7).trim();
-        if (!token.startsWith('mock-')) {
-          const decoded = await auth.verifyIdToken(token, false).catch(() => null);
-          if (decoded?.uid) {
-            await auth.revokeRefreshTokens(decoded.uid);
-            revoked = true;
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Falha não impeditiva ao revogar refresh tokens no logout:', err);
-  }
-
-  const response = NextResponse.json({ status: 'success', revoked });
-  // Invalidate and remove __session cookie from browser
+  // Invalidate and remove __session cookie from the current browser
   response.cookies.set({
     name: '__session',
     value: '',
@@ -138,5 +115,6 @@ export async function DELETE(request: NextRequest) {
     sameSite: 'lax',
     path: '/',
   });
+
   return response;
 }

@@ -93,7 +93,7 @@ describe('POST & DELETE /api/auth/session (Firebase Session Cookies & Revocation
     expect(data.error).toContain('auth_time expirado');
   });
 
-  it('5. DELETE revoga refresh tokens via Firebase Admin quando session cookie é fornecido', async () => {
+  it('5. DELETE com cookie válido remove apenas o cookie local com Max-Age=0 e NÃO chama revokeRefreshTokens', async () => {
     const req = new NextRequest('http://localhost:3000/api/auth/session', {
       method: 'DELETE',
       headers: {
@@ -105,21 +105,40 @@ describe('POST & DELETE /api/auth/session (Firebase Session Cookies & Revocation
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.status).toBe('success');
-    expect(data.revoked).toBe(true);
 
-    expect(mockRevokeRefreshTokens).toHaveBeenCalledWith('user-real-123');
+    // CRITICAL: revokeRefreshTokens MUST NOT be called on common device logout
+    expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
 
     const setCookie = res.headers.get('set-cookie');
     expect(setCookie).toBeDefined();
     expect(setCookie).toContain('__session=;');
     expect(setCookie).toContain('Max-Age=0');
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie?.toLowerCase()).toContain('samesite=lax');
+    expect(setCookie).toContain('Path=/');
   });
 
-  it('6. DELETE revoga refresh tokens via Authorization Bearer quando fornecido', async () => {
+  it('6. DELETE sem cookie é idempotente, limpa o cookie com Max-Age=0 e NÃO chama revokeRefreshTokens', async () => {
+    const req = new NextRequest('http://localhost:3000/api/auth/session', {
+      method: 'DELETE',
+    });
+
+    const res = await DELETE(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.status).toBe('success');
+    expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
+
+    const setCookie = res.headers.get('set-cookie');
+    expect(setCookie).toContain('__session=;');
+    expect(setCookie).toContain('Max-Age=0');
+  });
+
+  it('7. DELETE com cookie inválido/malformado limpa o cookie local sem erro e sem revogação global', async () => {
     const req = new NextRequest('http://localhost:3000/api/auth/session', {
       method: 'DELETE',
       headers: {
-        Authorization: 'Bearer valid-id-token',
+        cookie: '__session=malformed.garbage.cookie',
       },
     });
 
@@ -127,23 +146,30 @@ describe('POST & DELETE /api/auth/session (Firebase Session Cookies & Revocation
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.status).toBe('success');
-    expect(data.revoked).toBe(true);
-    expect(mockRevokeRefreshTokens).toHaveBeenCalledWith('user-real-123');
-  });
-
-  it('7. DELETE sem credenciais ainda limpa o cookie com maxAge=0 de forma segura e idempotente', async () => {
-    const req = new NextRequest('http://localhost:3000/api/auth/session', {
-      method: 'DELETE',
-    });
-
-    const res = await DELETE(req);
-    expect(res.status).toBe(200);
-    const data = await res.json();
-    expect(data.status).toBe('success');
-    expect(data.revoked).toBe(false);
+    expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
 
     const setCookie = res.headers.get('set-cookie');
     expect(setCookie).toContain('__session=;');
     expect(setCookie).toContain('Max-Age=0');
+  });
+
+  it('8. Login posterior cria nova sessão normalmente após logout local', async () => {
+    // 1. User logs out on this device
+    const logoutReq = new NextRequest('http://localhost:3000/api/auth/session', { method: 'DELETE' });
+    const logoutRes = await DELETE(logoutReq);
+    expect(logoutRes.status).toBe(200);
+
+    // 2. User logs back in
+    const loginReq = new NextRequest('http://localhost:3000/api/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: 'valid-id-token' }),
+    });
+    const loginRes = await POST(loginReq);
+    expect(loginRes.status).toBe(200);
+    const loginData = await loginRes.json();
+    expect(loginData.uid).toBe('user-real-123');
+    const setCookie = loginRes.headers.get('set-cookie');
+    expect(setCookie).toContain('__session=mocked-firebase-session-cookie-val');
   });
 });

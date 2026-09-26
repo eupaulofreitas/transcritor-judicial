@@ -29,7 +29,7 @@
 - **Natureza do Cookie:** O Firebase Session Cookie **NÃO é criptografado**. Trata-se de um **JWT assinado** digitalmente pelo Google via algoritmo assimétrico **RS256** utilizando as chaves privadas do Firebase Authentication.
 - **Emissão Server-Side:** Emitido exclusivamente no backend pelo Firebase Admin SDK através do método `adminAuth.createSessionCookie(idToken, { expiresIn: 5 dias })`.
 - **Atributos de Proteção:**
-  - `HttpOnly: true` — impede leitura ou exfiltração via JavaScript (mitigação contra XSS);
+  - `HttpOnly: true` — impede que JavaScript no navegador leia diretamente o valor do cookie, reduzindo o risco de exfiltração do token em cenários de XSS. Não elimina vulnerabilidades XSS nem impede ações autenticadas executadas no contexto da vítima;
   - `Secure: true` — trafega exclusivamente sob canal TLS criptografado (HTTPS) em produção;
   - `SameSite: 'lax'` — protege contra ataques de CSRF mantendo compatibilidade com navegações padrão;
   - `Path: '/'` — acessível em todas as rotas da aplicação;
@@ -40,11 +40,23 @@
 2. **Checagem de `auth_time` Recente:** Em estrito alinhamento com as diretrizes oficiais de segurança do Firebase Authentication, o backend verifica se a autenticação original ocorreu nos últimos 5 minutos (`(currentSec - auth_time) <= 300`). Caso o `auth_time` seja anterior a 5 minutos, a requisição é rejeitada com **HTTP 401**, exigindo reautenticação recente do usuário para emissão de nova sessão de longa duração.
 3. **Emissão e Set-Cookie:** Após a validação das claims e do `auth_time`, o session cookie de 5 dias é gerado e configurado no cabeçalho `Set-Cookie`.
 
-### 2.3 Política de Revogação e Logout Server-Side (`DELETE /api/auth/session`)
-- **Revogação Real Server-Side:** O logout não se limita a apagar o cookie no navegador. Ao receber `DELETE /api/auth/session`:
-  1. O backend inspeciona o cookie `__session` (ou header `Authorization: Bearer`), decodifica o payload e identifica o `uid` do usuário;
-  2. Executa `adminAuth.revokeRefreshTokens(uid)` no Firebase Authentication, invalidando todas as sessões e tokens emitidos para esse usuário anteriores à marca temporal atual (`validSince`);
-  3. Responde com `Set-Cookie` para `__session` com `maxAge: 0`, instruindo a remoção imediata no cliente.
+### 2.3 Logout do Dispositivo Atual vs. Revogação Global de Sessões
+- **Logout Local do Dispositivo Atual (`DELETE /api/auth/session`):**
+  - O botão "Sair" encerra **SOMENTE a sessão do navegador/dispositivo atual**.
+  - O endpoint `DELETE /api/auth/session` emite um cabeçalho `Set-Cookie: __session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`.
+  - **NÃO executa `adminAuth.revokeRefreshTokens(uid)`**, garantindo que sessões ativas simultâneas do mesmo usuário (`UID`) em outros dispositivos (e.g. desktop do escritório, laptop de audiência ou celular) permaneçam conectadas e perfeitamente funcionais.
+  - No cliente, executa-se o `signOut()` do Firebase Client SDK para limpar o cache local e o estado em memória.
+- **Revogação Global Reservada (`session-revocation.ts`):**
+  - A capacidade técnica de invocar `adminAuth.revokeRefreshTokens(uid)` permanece implementada e isolada no módulo `src/infrastructure/auth/session-revocation.ts`.
+  - Fica estritamente reservada para cenários de segurança:
+    - Comprometimento de conta ou credencial vazada;
+    - Dispositivo roubado/perdido;
+    - Troca ou redefinição de senha;
+    - Futura opção explícita na UI: "Encerrar todas as outras sessões ativas";
+    - Resposta administrativa de incidente.
+- **Trade-off de Segurança e Cookies Descentralizados:**
+  - O logout local limpa o cookie apenas deste dispositivo. Como não há `revokeRefreshTokens(uid)` no fluxo comum de logout, eventual cópia externa prévia do mesmo session cookie permanece tecnicamente válida até sua expiração natural (5 dias).
+  - Esta característica é documentada como trade-off funcional deliberado (continuidade multidispositivo vs. invalidação global) e não como vulnerabilidade corrigida ou segurança absoluta. A revogação global permanece disponível sob demanda para resposta a incidentes.
 - **Checagem de Revogação Estratégica (`checkRevoked: true`):**
   - **Trade-off Latência/Custo:** A verificação de revogação exige round-trip de rede aos servidores do Google Identity Toolkit. Portanto, aplicar `checkRevoked: true` indiscriminadamente em polling frequente de listagem introduziria latência e consumo de quota desnecessários.
   - **Rotas Sensíveis (com `checkRevoked: true` obrigatório):**
@@ -121,9 +133,21 @@ Executado via suíte automatizada `tests/e2e/verify_multitenant_media_and_cleanu
 | **Test 8** | Requisição direta Range (`bytes=0-1023`) no Cloud Run | HTTP 206 Partial Content | **PASS** (`Content-Range: bytes 0-1023/...`, 1024 bytes) |
 | **Test 9** | Requisição Range de Seek (`bytes=1024-2047`) no Cloud Run | HTTP 206 Partial Content | **PASS** (`Content-Range: bytes 1024-2047/...`, 1024 bytes) |
 | **Test 10** | Requisição de mídia para sessão inexistente | HTTP 404 Not Found | **PASS** |
-| **Test 11** | Logout Server-Side (`DELETE /api/auth/session`) | HTTP 200 OK + `Max-Age=0` | **PASS** (Cookie removido e refresh tokens revogados) |
-| **Test 12** | Acesso a `/media` após revogação de sessão | HTTP 401 Unauthorized | **PASS** (`checkRevoked: true` rejeitou sessão revogada) |
-| **Test 13** | Mutação sensível (`PATCH`) após revogação de sessão | HTTP 401 Unauthorized | **PASS** (`checkRevoked: true` rejeitou credencial revogada) |
+| **Test 11** | Logout Local (`DELETE /api/auth/session`) | HTTP 200 OK + `Max-Age=0` | **PASS** (Cookie removido exclusivamente deste navegador/dispositivo) |
+| **Test 12** | Acesso à rota de mídia sem cookie pós-logout | HTTP 401 Unauthorized | **PASS** (Dispositivo deslogado bloqueado) |
+| **Test 13** | Revogação Global Administrativa (`revokeRefreshTokens`) | HTTP 401 Unauthorized | **PASS** (`checkRevoked: true` rejeita credencial revogada globalmente) |
+
+### 5.1 Homologação E2E Multidispositivo (`verify_multidevice_session_logout.ts`)
+
+Executado teste de concorrência com usuário técnico simultâneo em duas sessões independentes:
+
+| Dispositivo / Etapa | Ação Executada | Resultado Esperado | Resultado Obtido |
+| :--- | :--- | :--- | :--- |
+| **Dispositivo A (Desktop)** | Login + Emissão de cookie `__session` A | Acesso a `/media` autorizado | **HTTP 200 OK** |
+| **Dispositivo B (Móvel)** | Login + Emissão de cookie `__session` B | Acesso a `/media` autorizado | **HTTP 200 OK** |
+| **Dispositivo A** | Logout via `DELETE /api/auth/session` | Cookie local A invalidado (`Max-Age=0`) | **HTTP 200 OK (`Set-Cookie: Max-Age=0`)** |
+| **Dispositivo A** | Tentativa de acesso sem cookie | Bloqueio imediato | **HTTP 401 Unauthorized** |
+| **Dispositivo B (CRÍTICO)** | Continuidade de uso com cookie B | **Sessão B permanece conectada e funcional** | **HTTP 200 OK (Mídia) & HTTP 200 OK (PATCH falantes)** |
 
 ---
 

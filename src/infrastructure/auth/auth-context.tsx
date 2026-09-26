@@ -156,14 +156,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function signOut() {
     setError(null);
     const auth = getClientAuth();
-    if (!auth) {
-      setUser(null);
-      setFirebaseUser(null);
-      return;
-    }
 
     try {
-      await firebaseSignOut(auth);
+      // Remove server-side session cookie exclusively for the current browser/device
+      if (typeof window !== 'undefined') {
+        await fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
+      }
+      if (auth) {
+        await firebaseSignOut(auth);
+      }
       setUser(null);
       setFirebaseUser(null);
     } catch (err) {

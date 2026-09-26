@@ -345,9 +345,9 @@ async function run() {
     console.log('PASS: Non-existent session returns 404.');
 
     // ------------------------------------------------------------------
-    // TEST 11: Server-Side Logout & Revocation (DELETE /api/auth/session) -> 200 + Clear Cookie
+    // TEST 11: Local Server-Side Logout (DELETE /api/auth/session) -> 200 + Clear Cookie (Max-Age=0)
     // ------------------------------------------------------------------
-    console.log('\n[Test 11] Server-side logout and revocation via DELETE /api/auth/session...');
+    console.log('\n[Test 11] Local server-side logout via DELETE /api/auth/session...');
     const resLogout = await fetch(`${PUBLIC_BASE_URL}/api/auth/session`, {
       method: 'DELETE',
       headers: { Cookie: `__session=${ownerSessionCookie}` },
@@ -361,25 +361,27 @@ async function run() {
     if (!logoutSetCookie || !logoutSetCookie.includes('Max-Age=0')) {
       throw new Error('Logout deve retornar Set-Cookie com Max-Age=0 para limpar o cookie do navegador.');
     }
-    console.log('PASS: Logout server-side executado e cookie limpo com sucesso.');
+    console.log('PASS: Logout local executado e cookie limpo no navegador com sucesso.');
 
     // ------------------------------------------------------------------
-    // TEST 12: Subsequent Access to Sensitive Media Route with Revoked Session Cookie -> 401
+    // TEST 12: Subsequent Access from Logged-Out Client (No Cookie) -> 401
     // ------------------------------------------------------------------
-    console.log('\n[Test 12] Accessing sensitive /media endpoint with revoked session cookie...');
-    const resRevokedMedia = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/${testSessionId}/media`, {
-      headers: { Cookie: `__session=${ownerSessionCookie}` },
-    });
-    console.log(`Status: ${resRevokedMedia.status} (Expected: 401 Unauthorized)`);
-    if (resRevokedMedia.status !== 401) {
-      throw new Error(`FALHA DE SEGURANÇA: Sessão revogada ainda conseguiu acessar mídia! Esperado 401, recebido ${resRevokedMedia.status}`);
+    console.log('\n[Test 12] Accessing sensitive /media endpoint without cookie after local logout...');
+    const resNoCookieMedia = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/${testSessionId}/media`);
+    console.log(`Status: ${resNoCookieMedia.status} (Expected: 401 Unauthorized)`);
+    if (resNoCookieMedia.status !== 401) {
+      throw new Error(`Cliente deslogado conseguiu acessar mídia sem cookie! Esperado 401, recebido ${resNoCookieMedia.status}`);
     }
-    console.log('PASS: Acesso pós-revogação rejeitado com 401 Unauthorized (checkRevoked: true ativo).');
+    console.log('PASS: Acesso sem cookie rejeitado com 401 Unauthorized.');
 
     // ------------------------------------------------------------------
-    // TEST 13: Subsequent Access to Sensitive Mutation (PATCH) with Revoked Token -> 401
+    // TEST 13: Administrative Global Revocation (revokeRefreshTokens) -> 401 on Sensitive Route
     // ------------------------------------------------------------------
-    console.log('\n[Test 13] Accessing sensitive PATCH endpoint with revoked credentials...');
+    console.log('\n[Test 13] Explicit administrative global revocation via auth.revokeRefreshTokens(ownerUid)...');
+    await auth.revokeRefreshTokens(ownerUid);
+    console.log('   Global revocation triggered for owner UID.');
+
+    // Subsequent sensitive mutation with revoked credentials must be rejected
     const resRevokedPatch = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/${testSessionId}`, {
       method: 'PATCH',
       headers: {
@@ -393,9 +395,9 @@ async function run() {
     });
     console.log(`Status: ${resRevokedPatch.status} (Expected: 401 Unauthorized)`);
     if (resRevokedPatch.status !== 401) {
-      throw new Error(`FALHA DE SEGURANÇA: Token revogado ainda conseguiu executar mutação sensível! Esperado 401, recebido ${resRevokedPatch.status}`);
+      throw new Error(`FALHA DE SEGURANÇA: Token revogado globalmente ainda conseguiu executar mutação sensível! Esperado 401, recebido ${resRevokedPatch.status}`);
     }
-    console.log('PASS: Mutação sensível pós-revogação rejeitada com 401 Unauthorized.');
+    console.log('PASS: Mutação sensível pós-revogação global rejeitada com 401 Unauthorized (checkRevoked: true ativo).');
 
   } finally {
     // ------------------------------------------------------------------
