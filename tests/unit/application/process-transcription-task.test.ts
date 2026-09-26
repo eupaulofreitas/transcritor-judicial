@@ -678,6 +678,11 @@ describe('ProcessTranscriptionTaskUseCase', () => {
       expect(res?.speakers).toHaveLength(1);
       expect(res?.speakers[0].speakerId).toBe('spk:0');
       expect(res?.speakers[0].displayName).toBe('Magistrado');
+
+      // Check audioMetadata was updated with real probed duration
+      expect(job?.audioMetadata?.durationSeconds).toBe(30);
+      expect(job?.audioMetadata?.channels).toBe(1);
+      expect(job?.audioMetadata?.sampleRateHertz).toBe(16000);
     });
   });
 });

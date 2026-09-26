@@ -364,7 +364,8 @@ export class GeminiSpeechToTextAdapter implements SpeechToTextPort {
 
     // Process and validate words chronologically with UTF-8 byte bounds
     const validatedWords: WordMetadata[] = [];
-    let previousTimeStart = -1;
+    let previousSpeaker: string | null = null;
+    let previousSpeakerTimeStart = -1;
     let previousWordStartIndex = -1;
 
     for (let i = 0; i < rawWordAnnotations.length; i++) {
@@ -392,20 +393,20 @@ export class GeminiSpeechToTextAdapter implements SpeechToTextPort {
         );
       }
 
-      if (wordEnd < wordStart) {
-        throw new GeminiTranscriptionError(
-          `Inconsistência temporal na palavra "${wordText}": timestamp final (${wordEnd}s) menor que inicial (${wordStart}s).`,
-          'INVALID_TIMESTAMP_SEQUENCE'
-        );
-      }
+      // Sanitização defensiva contra inversão pontual de timestamps (jitter de alinhamento ASR)
+      const safeWordEnd = wordEnd < wordStart ? wordStart : wordEnd;
 
-      if (wordStart < previousTimeStart) {
+      // Validação de sequência cronológica:
+      // Apenas dentro do mesmo falante a fala deve ser estritamente sequencial.
+      // Entre falantes distintos, permite falas sobrepostas (overlapping speech) normais em audiências judiciais.
+      if (previousSpeaker === speaker && wordStart < previousSpeakerTimeStart) {
         throw new GeminiTranscriptionError(
-          `Sequência cronológica inválida na palavra "${wordText}": início (${wordStart}s) anterior ao início da palavra prévia (${previousTimeStart}s).`,
+          `Sequência cronológica inválida na palavra "${wordText}": início (${wordStart}s) anterior ao início da palavra prévia (${previousSpeakerTimeStart}s).`,
           'INVALID_TIMESTAMP_SEQUENCE'
         );
       }
-      previousTimeStart = wordStart;
+      previousSpeaker = speaker;
+      previousSpeakerTimeStart = wordStart;
 
       // Validar offsets de byte UTF-8
       const startIndex = raw.start_index;
@@ -453,7 +454,7 @@ export class GeminiSpeechToTextAdapter implements SpeechToTextPort {
       previousWordStartIndex = startIndex;
 
       const adjustedStart = Number((wordStart + timeOffsetSeconds).toFixed(3));
-      const adjustedEnd = Number((wordEnd + timeOffsetSeconds).toFixed(3));
+      const adjustedEnd = Number((safeWordEnd + timeOffsetSeconds).toFixed(3));
 
       validatedWords.push({
         word: wordText,
@@ -493,13 +494,16 @@ export class GeminiSpeechToTextAdapter implements SpeechToTextPort {
         confidence: 1.0,
       }));
 
+      const segStartTime = Math.min(...currentSegmentWordsMeta.map(w => w.start));
+      const segEndTime = Math.max(...currentSegmentWordsMeta.map(w => w.end));
+
       segments.push({
         id: `seg-${crypto.randomUUID()}`,
         speakerId: currentSpeakerId,
         technicalLabel: currentSpeakerId,
         displayName: currentSpeakerId,
-        startTime: firstWord.start,
-        endTime: lastWord.end,
+        startTime: segStartTime,
+        endTime: segEndTime,
         text: segmentText,
         confidence: 1.0,
         words: wordTimestamps,

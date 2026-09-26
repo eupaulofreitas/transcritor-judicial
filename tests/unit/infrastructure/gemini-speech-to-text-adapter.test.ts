@@ -262,8 +262,8 @@ describe('GeminiSpeechToTextAdapter', () => {
     }
   });
 
-  // E. Words com end < start (inconsistência temporal)
-  it('E: should reject words where end offset is smaller than start offset', async () => {
+  // E. Words com end < start (inconsistência temporal sanitizada defensivamente)
+  it('E: should defensively sanitize words where end offset is smaller than start offset', async () => {
     const fakeInteraction = {
       output_text: 'Tempo invertido',
       steps: [
@@ -275,6 +275,7 @@ describe('GeminiSpeechToTextAdapter', () => {
               text: 'Tempo invertido',
               annotations: [
                 { type: 'word_info', text: 'Tempo', start_offset: '3.0s', end_offset: '1.5s', speaker: 'spk_1', start_index: 0, end_index: 5 },
+                { type: 'word_info', text: 'invertido', start_offset: '3.5s', end_offset: '4.0s', speaker: 'spk_1', start_index: 6, end_index: 15 },
               ],
             },
           ],
@@ -284,13 +285,43 @@ describe('GeminiSpeechToTextAdapter', () => {
 
     mockCreate.mockResolvedValue(fakeInteraction);
 
-    try {
-      await adapter.transcribe({ audioBuffer: Buffer.from('test'), mimeType: 'audio/mp3' });
-      expect.fail('Deveria ter lançado erro');
-    } catch (err) {
-      expect(err).toBeInstanceOf(GeminiTranscriptionError);
-      expect((err as GeminiTranscriptionError).code).toBe('INVALID_TIMESTAMP_SEQUENCE');
-    }
+    const result = await adapter.transcribe({ audioBuffer: Buffer.from('test'), mimeType: 'audio/mp3' });
+    expect(result.segments).toHaveLength(1);
+    const seg = result.segments[0]!;
+    expect(seg.words[0]?.startTime).toBe(3.0);
+    expect(seg.words[0]?.endTime).toBe(3.0); // Sanitizado para não regredir
+    expect(seg.words[1]?.startTime).toBe(3.5);
+    expect(seg.words[1]?.endTime).toBe(4.0);
+  });
+
+  it('E2: should accept overlapping speech between different speakers', async () => {
+    const fakeInteraction = {
+      output_text: 'Falaram juntos',
+      steps: [
+        {
+          type: 'model_output',
+          content: [
+            {
+              type: 'text',
+              text: 'Falaram juntos',
+              annotations: [
+                { type: 'word_info', text: 'Falaram', start_offset: '155.0s', end_offset: '155.5s', speaker: 'spk:2', start_index: 0, end_index: 7 },
+                { type: 'word_info', text: 'juntos', start_offset: '154.4s', end_offset: '154.9s', speaker: 'spk:1', start_index: 8, end_index: 14 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    mockCreate.mockResolvedValue(fakeInteraction);
+
+    const result = await adapter.transcribe({ audioBuffer: Buffer.from('test'), mimeType: 'audio/mp3' });
+    expect(result.segments).toHaveLength(2);
+    expect(result.segments[0]?.speakerId).toBe('spk:2');
+    expect(result.segments[0]?.startTime).toBe(155.0);
+    expect(result.segments[1]?.speakerId).toBe('spk:1');
+    expect(result.segments[1]?.startTime).toBe(154.4);
   });
 
   // F. Troca spk_1 -> spk_2 -> spk_1 gera 3 segmentos, não 2

@@ -269,6 +269,13 @@ export class ProcessTranscriptionTaskUseCase {
         wordTimestampsRequested: true,
       });
 
+      if (job.audioMetadata) {
+        job.audioMetadata.durationSeconds = preparedMedia.durationSeconds;
+        job.audioMetadata.channels = preparedMedia.channels;
+        job.audioMetadata.sampleRateHertz = preparedMedia.sampleRate;
+        await this.repository.save(job);
+      }
+
       logStructured({
         severity: 'INFO',
         message: 'Preparação técnica da mídia concluída com sucesso',
