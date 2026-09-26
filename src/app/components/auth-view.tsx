@@ -97,7 +97,7 @@ export function AuthView() {
               marginBottom: '6px',
             }}
           >
-            Legal Transcriber
+            Transcritor Judicial
           </h1>
           <p style={{ fontSize: '0.86rem', color: '#94a3b8' }}>
             Acesso seguro para transcrição fonética e diarização de oradores
@@ -138,6 +138,7 @@ export function AuthView() {
           }}
         >
           <button
+            id="btn-mode-login"
             type="button"
             onClick={() => {
               setMode('login');
@@ -160,6 +161,7 @@ export function AuthView() {
             Entrar
           </button>
           <button
+            id="btn-mode-register"
             type="button"
             onClick={() => {
               setMode('register');
@@ -278,6 +280,7 @@ export function AuthView() {
               E-mail profissional
             </label>
             <input
+              id="input-auth-email"
               type="email"
               required
               placeholder="advogado@escritorio.adv.br"
@@ -309,6 +312,7 @@ export function AuthView() {
               Senha
             </label>
             <input
+              id="input-auth-password"
               type="password"
               required
               placeholder="••••••••"
@@ -341,6 +345,7 @@ export function AuthView() {
                 Confirmação de Senha
               </label>
               <input
+                id="input-auth-confirm-password"
                 type="password"
                 required
                 placeholder="••••••••"
@@ -361,6 +366,7 @@ export function AuthView() {
           )}
 
           <button
+            id="btn-auth-submit"
             type="submit"
             disabled={loading}
             style={{
