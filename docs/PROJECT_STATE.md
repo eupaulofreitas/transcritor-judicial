@@ -2,8 +2,8 @@
 
 **Data de Atualização:** 26 de Setembro de 2026  
 **Status do Projeto:** Homologado, Hardened (Logout Local de Dispositivo Único Ativo) e Validado em Produção  
-**Versão / Tag do Frontend:** `1a9c369` (container tag: `e319e20`)  
-**Revisão Ativa do Cloud Run:** `transcritor-frontend-00006-gz2` (digest: `sha256:9a81d2168ea3a6d9aa0740aaf57d8cc2b77de50fd127725efe06159c3a08aba7`)  
+**Versão / Tag do Frontend:** `7189c95` (container tag: `4183af2`)  
+**Revisão Ativa do Cloud Run:** `transcritor-frontend-00007-h72` (digest: `sha256:3a524d87322a86834b8b86a12bf4ebd7b015db2d0e3b31d667a9460b3ef44172`)  
 
 ---
 
@@ -18,7 +18,7 @@
 | **URL Direta do Serviço Cloud Run** | `https://transcritor-frontend-1053580234978.southamerica-east1.run.app` |
 | **Ambiente de Hospedagem** | Firebase Hosting (Rewrite CDN) integrado ao Cloud Run Service (`transcritor-frontend`) |
 | **Repositório Git** | `C:\Users\Paulo Freitas\Documents\Antigravity\Transcritor` (`origin/main`) |
-| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00006-gz2` |
+| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00007-h72` |
 | **Job Cloud Run Ativo** | `transcription-job` (digest `sha256:654f00e9f092220e538835a23a01f90c6fdd0b5faf977ba49a3f05742a7474a8`) |
 
 ---
@@ -161,21 +161,63 @@ Executado teste de concorrência com usuário técnico simultâneo em duas sess�
 
 ---
 
-## 7. Resultados da Regressão Técnica
+---
+
+## 7. Correção Definitiva dos Modais de Exclusão e Cancelamento
+
+### 7.1 Causa Raiz do Problema Visual
+- O componente anterior `DeleteConfirmModal` havia sido escrito com classes utilitárias de Tailwind CSS (`fixed`, `inset-0`, `z-50`, `bg-black/60`, `w-full`, `max-w-md`, etc.).
+- Como o projeto **não utiliza nem possui Tailwind CSS configurado** no pipeline de build (utiliza Vanilla CSS estruturado via `globals.css` e inline styles de alta fidelidade como no `SpeakerModal`), todas as classes avaliavam como vazias no browser.
+- Isso fazia com que o conteúdo do modal fosse renderizado no fluxo normal do DOM (display block estático no rodapé da página), sem centralização, sem overlay escuro e com layout desconfigurado.
+
+### 7.2 Arquitetura da Solução Implementada
+- **Overlay Fixed com Centralização Absoluta:**
+  - `position: fixed`, `inset: 0`, `backgroundColor: rgba(0, 0, 0, 0.75)`, `backdropFilter: blur(8px)`, `zIndex: 9999`, `display: flex`, `alignItems: center`, `justifyContent: center`, `padding: 16px`.
+- **Card Responsivo:**
+  - `backgroundColor: #0f172a`, `border: 1px solid rgba(...)`, `borderRadius: 16px`, `maxWidth: 520px`, `boxShadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75)`.
+- **Diferenciação Estrita de Fluxos:**
+  - **Fluxo de Exclusão Definitiva (sessões concluídas/falhas/canceladas):**
+    - Ícone de alerta em container vermelho (`#ef4444`);
+    - Título: *Excluir Sessão Definitivamente*;
+    - Badge: *Ação irreversível*;
+    - Detalhamento de exclusão permanente (transcrição, blocos, falantes, mídia, metadados);
+    - Alerta: *Esta ação não pode ser desfeita*;
+    - Botões: `[Cancelar]` (secundário) e `[Excluir Definitivamente]` (destrutivo vermelho).
+  - **Fluxo de Cancelamento Seguro (sessões em processamento/fila/upload):**
+    - Ícone de banimento em container âmbar (`#f59e0b`);
+    - Título: *Cancelar Processamento*;
+    - Badge: *Interrupção segura*;
+    - Detalhamento de cancelamento seguro sem destruição indevida;
+    - Botões: `[Voltar]` e `[Cancelar Processamento]` (ação em degradê âmbar).
+- **Acessibilidade e Usabilidade:**
+  - `role="dialog"`, `aria-modal="true"`, `aria-labelledby="confirm-dialog-title"`, `aria-describedby="confirm-dialog-desc"`;
+  - Fechamento seguro via tecla `Escape` (ESC);
+  - Fechamento seguro via clique no botão `X` (`aria-label="Fechar"`);
+  - Fechamento ao clicar fora do card (no backdrop escuro);
+  - Bloqueio de scroll do body (`overflow: hidden`) enquanto o modal está ativo;
+  - Foco inicial seguro no botão secundário (`Cancelar` / `Voltar`).
+
+---
+
+## 8. Resultados da Regressão Técnica
 
 Todos os comandos de validação foram executados localmente e remotamente com sucesso absoluto:
 - `npm run lint`: **0 erros, 0 warnings**
 - `npm run typecheck`: **0 erros de tipagem TypeScript**
-- `npm run test`: **31 suítes aprovadas, 231 testes unitários/integração aprovados (100% de sucesso)**
+- `npm run test`: **32 suítes aprovadas, 237 testes unitários/integração aprovados (100% de sucesso)**
+  - Adicionada suíte `tests/unit/components/delete-confirm-modal.test.tsx` com 6 testes cobrindo renderização, acessibilidade, diferenciação de layout e substituição de modos.
 - `npm run build`: **Compilação de produção Next.js 16 (Turbopack) concluída com sucesso**
-- `npm run build:worker`: **Bundle esbuild do worker concluído (`dist/worker/job.js` - 127.4 kB)**
-- `npm run build:dispatcher`: **Bundle esbuild do dispatcher concluído (`dist/worker/server.js` - 52.1 kB)**
-- `tests/e2e/verify_multidevice_session_logout.ts`: **Aprovado contra a URL de produção publicada (comprovando que logout no Dispositivo A não desconecta o Dispositivo B)**
-- `tests/e2e/verify_multitenant_media_and_cleanup.ts`: **13 testes aprovados contra a URL de produção publicada (streaming Range 206, isolamento multi-tenant, bloqueio de query token, logout local e revogação administrativa)**
+- `gcloud builds submit`: **Build da imagem Docker do frontend no Cloud Build concluído com SUCCESS (`southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:4183af2`)**
+- `gcloud run deploy`: **Revisão `transcritor-frontend-00007-h72` implantada e servindo 100% do tráfego**
+- `firebase deploy --only hosting`: **CDN do Firebase Hosting atualizado e sincronizado**
+- **Browser E2E em Produção (`https://transcritor-adv-paulo.web.app`):**
+  - Modal de Exclusão validado: centralizado, overlay escuro com blur, fechamento via `Cancelar`, `X` e `ESC`;
+  - Modal de Cancelamento validado: selecionada sessão `Processando`, exibido título específico, bullets informativos e fechamento seguro via `Voltar`;
+  - Responsividade Mobile validada: viewport `390x844` testada, card contido sem transbordar, botões confortáveis e acessíveis.
 
 ---
 
-## 8. Pendências e Próximos Passos
-- **Nenhuma pendência técnica, de segurança, de documentação ou de usabilidade restante.**
-- A aplicação encontra-se 100% endurecida, com semântica precisa de JWT assinado, logout restrito ao dispositivo atual, revogação global isolada para resposta a incidentes, validação recente de `auth_time`, credenciais dinâmicas em runtime e sem qualquer vazamento de dados em logs.
+## 9. Pendências e Próximos Passos
+- **Nenhuma pendência técnica, de layout, de acessibilidade ou operacional restante.**
+- Modais de exclusão e cancelamento encontram-se 100% corrigidos, com design moderno, responsivo, centralizado e perfeitamente integrado à identidade visual escura do Transcritor Judicial.
 
