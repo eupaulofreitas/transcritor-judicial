@@ -20,6 +20,7 @@ import {
   UserCheck,
   Clock,
   Activity,
+  Ban,
 } from 'lucide-react';
 import { TranscriptionJobProps, Speaker } from '@/domain/entities/transcription-job';
 import { TranscriptionType, TranscriptionStatus } from '@/domain/enums/transcription-enums';
@@ -1034,7 +1035,7 @@ export default function DashboardPage() {
                     transition: 'all 0.15s ease',
                   }}
                 >
-                  <Trash2 size={14} />
+                  {isSelectedJobActive ? <Ban size={14} /> : <Trash2 size={14} />}
                   {isSelectedJobActive ? 'Cancelar' : 'Excluir'}
                 </button>
               </div>
