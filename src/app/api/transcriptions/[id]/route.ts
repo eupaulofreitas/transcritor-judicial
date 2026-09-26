@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getTranscriptionRepository } from '@/infrastructure/adapters';
+import { getTranscriptionRepository, getAudioStorage } from '@/infrastructure/adapters';
 import { GetTranscriptionJobUseCase } from '@/application/use-cases/get-transcription-job.use-case';
 import { UpdateSpeakerDisplayNameUseCase } from '@/application/use-cases/update-speaker-display-name.use-case';
+import { DeleteTranscriptionJobUseCase } from '@/application/use-cases/delete-transcription-job.use-case';
 import { authenticateRequest } from '@/infrastructure/auth/auth.middleware';
 import {
   ForbiddenError,
@@ -82,3 +83,36 @@ export async function PATCH(
     );
   }
 }
+
+export async function DELETE(
+  request: NextRequest,
+  context: RouteContext
+) {
+  try {
+    const authUser = await authenticateRequest(request);
+    const { id } = await context.params;
+
+    const repository = getTranscriptionRepository();
+    const audioStorage = getAudioStorage();
+    const useCase = new DeleteTranscriptionJobUseCase(repository, audioStorage);
+    const result = await useCase.execute(authUser.uid, id);
+
+    return NextResponse.json(result, { status: 200 });
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    console.error('Error in DELETE /api/transcriptions/[id]:', error);
+    return NextResponse.json(
+      { error: 'Erro interno ao excluir transcrição.' },
+      { status: 500 }
+    );
+  }
+}
+

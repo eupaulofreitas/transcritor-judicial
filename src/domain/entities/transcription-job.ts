@@ -1,6 +1,7 @@
 import {
   TranscriptionType,
   TranscriptionStatus,
+  TranscriptionProgressStage,
 } from '../enums/transcription-enums';
 import { InvalidStateTransitionError } from '../errors/domain-errors';
 
@@ -32,6 +33,11 @@ export interface Speaker {
   speakerId: string;
   technicalLabel: string;
   displayName: string;
+  role?: string;
+  notes?: string;
+  manuallyConfirmed?: boolean;
+  updatedAt?: Date;
+  updatedBy?: string;
 }
 
 export interface TranscriptSegment {
@@ -39,11 +45,26 @@ export interface TranscriptSegment {
   speakerId: string;
   technicalLabel: string;
   displayName: string;
+  role?: string;
   startTime: number;
   endTime: number;
   text: string;
   confidence: number;
   words?: WordTimestamp[];
+  needsReview?: boolean;
+}
+
+export interface TranscriptionProgress {
+  stage: TranscriptionProgressStage;
+  percent: number;
+  currentChunk?: number;
+  totalChunks?: number;
+  processedDurationSeconds?: number;
+  totalDurationSeconds?: number;
+  estimatedRemainingSeconds?: number | null;
+  startedAt: Date;
+  updatedAt: Date;
+  message?: string;
 }
 
 export interface TranscriptionResult {
@@ -63,6 +84,9 @@ export interface TranscriptionJobProps {
   audioMetadata?: AudioMetadata | null;
   diarizationConfig: DiarizationConfig;
   result?: TranscriptionResult | null;
+  progress?: TranscriptionProgress | null;
+  cancellationRequested?: boolean;
+  deletionRequested?: boolean;
   errorMessage?: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -78,6 +102,9 @@ export class TranscriptionJob {
   public audioMetadata: AudioMetadata | null;
   public diarizationConfig: DiarizationConfig;
   public result: TranscriptionResult | null;
+  public progress: TranscriptionProgress | null;
+  public cancellationRequested: boolean;
+  public deletionRequested: boolean;
   public errorMessage: string | null;
   public readonly createdAt: Date;
   public updatedAt: Date;
@@ -95,6 +122,9 @@ export class TranscriptionJob {
     this.audioMetadata = props.audioMetadata ?? null;
     this.diarizationConfig = props.diarizationConfig;
     this.result = props.result ?? null;
+    this.progress = props.progress ?? null;
+    this.cancellationRequested = props.cancellationRequested ?? false;
+    this.deletionRequested = props.deletionRequested ?? false;
     this.errorMessage = props.errorMessage ?? null;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
@@ -106,16 +136,18 @@ export class TranscriptionJob {
 
   public updateStatus(newStatus: TranscriptionStatus, errorDetails?: string): void {
     const validTransitions: Record<TranscriptionStatus, TranscriptionStatus[]> = {
-      pending: ['uploading', 'failed'],
-      uploading: ['uploaded', 'failed'],
-      uploaded: ['processing', 'failed'],
-      processing: ['completed', 'failed'],
+      pending: ['uploading', 'failed', 'cancelled'],
+      uploading: ['uploaded', 'failed', 'cancelled'],
+      uploaded: ['queued', 'processing', 'failed', 'cancelled'],
+      queued: ['processing', 'failed', 'cancelled'],
+      processing: ['completed', 'failed', 'cancelled'],
       completed: [],
-      failed: ['pending', 'uploading', 'processing'],
+      failed: ['pending', 'uploading', 'processing', 'queued'],
+      cancelled: [],
     };
 
     const allowed = validTransitions[this._status];
-    if (!allowed.includes(newStatus)) {
+    if (!allowed || !allowed.includes(newStatus)) {
       throw new InvalidStateTransitionError(this._status, newStatus);
     }
 
@@ -128,33 +160,70 @@ export class TranscriptionJob {
     this.updatedAt = new Date();
   }
 
+  public updateProgress(progress: TranscriptionProgress): void {
+    this.progress = progress;
+    this.updatedAt = new Date();
+  }
+
+  public requestCancellation(deletionRequested = false): void {
+    this.cancellationRequested = true;
+    if (deletionRequested) {
+      this.deletionRequested = true;
+    }
+    if (
+      this._status === 'pending' ||
+      this._status === 'uploading' ||
+      this._status === 'uploaded' ||
+      this._status === 'queued'
+    ) {
+      this._status = 'cancelled';
+    }
+    this.updatedAt = new Date();
+  }
+
   public attachResult(result: TranscriptionResult): void {
     this.result = result;
     this.updateStatus('completed');
   }
 
-  public updateSpeakerDisplayName(speakerId: string, newDisplayName: string): void {
+  public updateSpeaker(params: {
+    speakerId: string;
+    displayName: string;
+    role?: string;
+    notes?: string;
+    updatedBy?: string;
+  }): void {
     if (!this.result) {
       return;
     }
 
-    const trimmed = newDisplayName.trim();
+    const trimmed = params.displayName.trim();
     if (!trimmed) {
       return;
     }
 
-    const speaker = this.result.speakers.find(s => s.speakerId === speakerId);
+    const speaker = this.result.speakers.find(s => s.speakerId === params.speakerId);
     if (speaker) {
       speaker.displayName = trimmed;
+      if (params.role !== undefined) speaker.role = params.role.trim();
+      if (params.notes !== undefined) speaker.notes = params.notes.trim();
+      speaker.manuallyConfirmed = true;
+      speaker.updatedAt = new Date();
+      if (params.updatedBy) speaker.updatedBy = params.updatedBy;
     }
 
     for (const segment of this.result.segments) {
-      if (segment.speakerId === speakerId) {
+      if (segment.speakerId === params.speakerId) {
         segment.displayName = trimmed;
+        if (params.role !== undefined) segment.role = params.role.trim();
       }
     }
 
     this.updatedAt = new Date();
+  }
+
+  public updateSpeakerDisplayName(speakerId: string, newDisplayName: string): void {
+    this.updateSpeaker({ speakerId, displayName: newDisplayName });
   }
 
   public toJSON(): TranscriptionJobProps {
@@ -168,9 +237,13 @@ export class TranscriptionJob {
       audioMetadata: this.audioMetadata,
       diarizationConfig: this.diarizationConfig,
       result: this.result,
+      progress: this.progress,
+      cancellationRequested: this.cancellationRequested,
+      deletionRequested: this.deletionRequested,
       errorMessage: this.errorMessage,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };
   }
 }
+

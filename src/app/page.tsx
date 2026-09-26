@@ -9,37 +9,80 @@ import {
   Plus,
   CheckCircle2,
   AlertCircle,
-  Play,
-  Volume2,
   Copy,
   Layers,
   FileText,
-  Edit2,
-  Check,
   LogOut,
   UploadCloud,
   FileVideo,
+  Trash2,
+  Loader2,
+  UserCheck,
+  Clock,
+  Activity,
 } from 'lucide-react';
-import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
-import { TranscriptionType } from '@/domain/enums/transcription-enums';
+import { TranscriptionJobProps, Speaker } from '@/domain/entities/transcription-job';
+import { TranscriptionType, TranscriptionStatus } from '@/domain/enums/transcription-enums';
 import { useAuth } from '@/infrastructure/auth/auth-context';
 import { AuthView } from '@/app/components/auth-view';
+import { MediaPlayer, formatTimeDisplay } from '@/app/components/media-player';
+import { SpeakerModal } from '@/app/components/speaker-modal';
+import { TranscriptionReport } from '@/app/components/transcription-report';
+import { DeleteConfirmModal } from '@/app/components/delete-confirm-modal';
+
+const STAGE_LABELS: Record<string, string> = {
+  queued: 'Na fila',
+  downloading: 'Baixando arquivo',
+  preparing: 'Preparando mídia',
+  chunking: 'Segmentando áudio',
+  transcribing: 'Transcrevendo',
+  consolidating: 'Consolidando transcrição',
+  saving: 'Salvando resultado',
+  completed: 'Concluído',
+  failed: 'Falha',
+  cancelled: 'Cancelado',
+};
+
+const STATUS_LABELS: Record<TranscriptionStatus, string> = {
+  pending: 'Pendente',
+  uploading: 'Enviando',
+  uploaded: 'Arquivo enviado',
+  queued: 'Na fila',
+  processing: 'Processando',
+  completed: 'Concluído',
+  failed: 'Falha',
+  cancelled: 'Cancelado',
+};
+
+const TYPE_LABELS: Record<TranscriptionType, string> = {
+  general: 'Geral',
+  hearing: 'Audiência',
+  deposition: 'Depoimento',
+  meeting: 'Reunião',
+  interview: 'Entrevista',
+};
 
 export default function DashboardPage() {
   const { user, loading: authLoading, signOut, getIdToken } = useAuth();
 
   const [jobs, setJobs] = useState<TranscriptionJobProps[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'segments' | 'summary' | 'metadata'>('segments');
+  const [activeTab, setActiveTab] = useState<'segments' | 'report' | 'summary' | 'metadata'>('segments');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<TranscriptionType | 'all'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Speaker Renaming State
-  const [editingSpeakerId, setEditingSpeakerId] = useState<string | null>(null);
-  const [editSpeakerName, setEditSpeakerName] = useState('');
+  // Authentication token for media streaming and API requests
+  const [userToken, setUserToken] = useState<string | null>(null);
+
+  // Modals state
+  const [isSpeakerModalOpen, setIsSpeakerModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  // Player seeking state
+  const [seekTime, setSeekTime] = useState<number | null>(null);
 
   // New Job Form State
   const [newTitle, setNewTitle] = useState('');
@@ -50,53 +93,110 @@ export default function DashboardPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Refresh token on auth state change
+  useEffect(() => {
+    let isMounted = true;
+    async function syncToken() {
+      if (!user) {
+        setUserToken(null);
+        return;
+      }
+      try {
+        const token = await getIdToken();
+        if (isMounted) {
+          setUserToken(token || `mock-token-for-${user.uid}`);
+        }
+      } catch (err) {
+        console.error('Erro ao obter token do Firebase Auth:', err);
+        if (isMounted) {
+          setUserToken(`mock-token-for-${user.uid}`);
+        }
+      }
+    }
+    syncToken();
+    return () => {
+      isMounted = false;
+    };
+  }, [user, getIdToken]);
+
   const getAuthHeader = useCallback(async (): Promise<HeadersInit> => {
     const token = await getIdToken();
     if (token) {
       return { Authorization: `Bearer ${token}` };
     }
-    // Fallback token for local testing without configured Firebase
     if (user?.uid) {
       return { Authorization: `Bearer mock-token-for-${user.uid}` };
     }
     return {};
   }, [getIdToken, user]);
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchData() {
-      if (!user) {
-        setIsLoading(false);
-        return;
-      }
+  // Jobs fetch callback
+  const fetchJobs = useCallback(
+    async (isPolling = false) => {
+      if (!user) return;
       try {
         const authHeaders = await getAuthHeader();
         const res = await fetch('/api/transcriptions', {
           headers: authHeaders,
         });
-        if (res.ok && isMounted) {
+        if (res.ok) {
           const data = await res.json();
           setJobs(data.items);
-          if (data.items.length > 0) {
-            setSelectedJobId(prev => prev ?? data.items[0].id);
+          if (!isPolling && data.items.length > 0) {
+            setSelectedJobId((prev) => prev ?? data.items[0].id);
           }
         }
       } catch (err) {
-        console.error('Failed to load transcriptions:', err);
+        console.error('Falha ao carregar sessões de transcrição:', err);
       } finally {
-        if (isMounted) {
+        if (!isPolling) {
           setIsLoading(false);
         }
       }
-    }
+    },
+    [user, getAuthHeader]
+  );
 
-    fetchData();
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    let isMounted = true;
+    getAuthHeader()
+      .then((authHeaders) => fetch('/api/transcriptions', { headers: authHeaders }))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (isMounted && data) {
+          setJobs(data.items);
+          if (data.items.length > 0) {
+            setSelectedJobId((prev) => prev ?? data.items[0].id);
+          }
+        }
+      })
+      .catch((err) => console.error('Falha ao carregar sessões:', err))
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
 
     return () => {
       isMounted = false;
     };
   }, [user, getAuthHeader]);
+
+  // Active polling when there is an ongoing job (queued or processing)
+  useEffect(() => {
+    const hasActiveJobs = jobs.some(
+      (j) => j.status === 'queued' || j.status === 'processing' || j.status === 'uploaded'
+    );
+
+    if (!hasActiveJobs) return;
+
+    const interval = setInterval(() => {
+      fetchJobs(true);
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [jobs, fetchJobs]);
 
   if (authLoading) {
     return (
@@ -136,9 +236,9 @@ export default function DashboardPage() {
     return <AuthView />;
   }
 
-  const selectedJob = jobs.find(j => j.id === selectedJobId) ?? jobs[0];
+  const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? jobs[0];
 
-  const filteredJobs = jobs.filter(job => {
+  const filteredJobs = jobs.filter((job) => {
     const matchesSearch =
       job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (job.caseReference && job.caseReference.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -155,9 +255,8 @@ export default function DashboardPage() {
     try {
       const authHeaders = await getAuthHeader();
 
-      // FLOW 1: With direct media file upload
+      // FLOW 1: With direct media file upload to GCS signed URL
       if (selectedFile) {
-        // Step 1: Request signed upload authorization from backend
         const reqRes = await fetch('/api/transcriptions/upload/request', {
           method: 'POST',
           headers: {
@@ -189,14 +288,14 @@ export default function DashboardPage() {
 
         const { transcriptionId, uploadUrl } = reqData;
 
-        // Step 2: Upload file directly to Google Cloud Storage signed URL
+        // Upload file directly to GCS via PUT
         setUploadProgress(0);
         await new Promise<void>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open('PUT', uploadUrl);
           xhr.setRequestHeader('Content-Type', selectedFile.type || 'audio/mpeg');
 
-          xhr.upload.onprogress = evt => {
+          xhr.upload.onprogress = (evt) => {
             if (evt.lengthComputable) {
               const percent = Math.round((evt.loaded / evt.total) * 100);
               setUploadProgress(percent);
@@ -215,7 +314,7 @@ export default function DashboardPage() {
           xhr.send(selectedFile);
         });
 
-        // Step 3: Confirm upload with backend (verifies physical object in Storage & enqueues Cloud Task)
+        // Step 3: Confirm upload with backend
         const confirmRes = await fetch('/api/transcriptions/upload/confirm', {
           method: 'POST',
           headers: {
@@ -234,7 +333,7 @@ export default function DashboardPage() {
           return;
         }
 
-        setJobs(prev => [confirmedJob, ...prev]);
+        setJobs((prev) => [confirmedJob, ...prev]);
         setSelectedJobId(confirmedJob.id);
         setIsModalOpen(false);
         setNewTitle('');
@@ -244,7 +343,7 @@ export default function DashboardPage() {
         return;
       }
 
-      // FLOW 2: Standard job creation without immediate media file
+      // FLOW 2: Standard job creation without immediate file
       const res = await fetch('/api/transcriptions', {
         method: 'POST',
         headers: {
@@ -271,7 +370,7 @@ export default function DashboardPage() {
         return;
       }
 
-      setJobs(prev => [data, ...prev]);
+      setJobs((prev) => [data, ...prev]);
       setSelectedJobId(data.id);
       setIsModalOpen(false);
       setNewTitle('');
@@ -286,45 +385,63 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleUpdateSpeaker(speakerId: string) {
-    if (!selectedJob || !editSpeakerName.trim()) {
-      setEditingSpeakerId(null);
-      return;
+  // Handle Safe Deletion / Cancellation
+  async function handleDeleteJob() {
+    if (!selectedJob) return;
+    const authHeaders = await getAuthHeader();
+    const res = await fetch(`/api/transcriptions/${selectedJob.id}`, {
+      method: 'DELETE',
+      headers: authHeaders,
+    });
+
+    if (!res.ok) {
+      const data = await res.json();
+      throw new Error(data.error || 'Falha ao processar solicitação de exclusão.');
     }
 
-    try {
-      const authHeaders = await getAuthHeader();
-      const res = await fetch(`/api/transcriptions/${selectedJob.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders,
-        },
-        body: JSON.stringify({
-          speakerId,
-          displayName: editSpeakerName.trim(),
-        }),
-      });
-
-      if (res.ok) {
-        const updatedJob = await res.json();
-        setJobs(prev => prev.map(j => (j.id === updatedJob.id ? updatedJob : j)));
-      }
-    } catch (err) {
-      console.error('Failed to update speaker:', err);
-    } finally {
-      setEditingSpeakerId(null);
-      setEditSpeakerName('');
+    const result = await res.json();
+    if (result.status === 'cancelled' || result.cancellationRequested) {
+      // Marked as cancellation requested / cancelled
+      setJobs((prev) =>
+        prev.map((j) =>
+          j.id === selectedJob.id
+            ? { ...j, status: 'cancelled' as TranscriptionStatus, cancellationRequested: true }
+            : j
+        )
+      );
+    } else {
+      // Permanently deleted
+      setJobs((prev) => prev.filter((j) => j.id !== selectedJob.id));
+      const remaining = jobs.filter((j) => j.id !== selectedJob.id);
+      setSelectedJobId(remaining.length > 0 ? remaining[0].id : null);
     }
   }
 
-  function formatSeconds(sec: number) {
-    const mins = Math.floor(sec / 60);
-    const remainingSecs = Math.floor(sec % 60);
-    const ms = Math.floor((sec % 1) * 10);
-    return `${mins.toString().padStart(2, '0')}:${remainingSecs
-      .toString()
-      .padStart(2, '0')}.${ms}`;
+  // Handle Speaker Modal Save
+  function handleSpeakersSaved(updatedSpeakers: Speaker[]) {
+    if (!selectedJob) return;
+    const updatedJob: TranscriptionJobProps = {
+      ...selectedJob,
+      result: selectedJob.result
+        ? {
+            ...selectedJob.result,
+            speakers: updatedSpeakers,
+            segments: selectedJob.result.segments.map((seg) => {
+              const matched = updatedSpeakers.find((s) => s.speakerId === seg.speakerId);
+              if (matched) {
+                return {
+                  ...seg,
+                  displayName: matched.displayName || seg.displayName,
+                  role: matched.role || seg.role,
+                };
+              }
+              return seg;
+            }),
+          }
+        : undefined,
+    };
+
+    setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
   }
 
   function formatBytes(bytes: number) {
@@ -342,6 +459,12 @@ export default function DashboardPage() {
       setTimeout(() => setCopied(false), 2000);
     }
   }
+
+  const isSelectedJobActive =
+    selectedJob &&
+    (selectedJob.status === 'processing' ||
+      selectedJob.status === 'queued' ||
+      selectedJob.status === 'uploaded');
 
   return (
     <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '28px 24px' }}>
@@ -373,8 +496,8 @@ export default function DashboardPage() {
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 style={{ fontSize: '1.45rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
-                Legal Transcriber
+              <h1 style={{ fontSize: '1.45rem', fontWeight: 700, letterSpacing: '-0.02em', color: '#ffffff' }}>
+                Transcritor Judicial
               </h1>
               <span
                 style={{
@@ -387,11 +510,11 @@ export default function DashboardPage() {
                   border: '1px solid rgba(99, 102, 241, 0.3)',
                 }}
               >
-                F0.2 Cloud • Falantes Neutros
+                Versão Oficial • Nuvem Privada
               </span>
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: '3px' }}>
-              Armazenamento privado no Google Cloud Storage, Cloud Tasks e diarização técnica
+              Transcrição de audiências e depoimentos com identificação de falantes e isolamento por usuário
             </p>
           </div>
         </div>
@@ -423,15 +546,15 @@ export default function DashboardPage() {
                 fontWeight: 700,
               }}
             >
-              {user.displayName ? user.displayName.charAt(0).toUpperCase() : user.email?.charAt(0).toUpperCase() || 'U'}
+              {user.displayName
+                ? user.displayName.charAt(0).toUpperCase()
+                : user.email?.charAt(0).toUpperCase() || 'U'}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span style={{ fontSize: '0.78rem', color: '#f8fafc', fontWeight: 600 }}>
                 {user.displayName || user.email?.split('@')[0]}
               </span>
-              <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                {user.email}
-              </span>
+              <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{user.email}</span>
             </div>
           </div>
 
@@ -482,7 +605,7 @@ export default function DashboardPage() {
             }}
           >
             <Plus size={16} />
-            Nova Sessão de Transcrição
+            Nova Sessão
           </button>
         </div>
       </header>
@@ -504,7 +627,16 @@ export default function DashboardPage() {
             <FileAudio size={18} color="#a5b4fc" />
           </div>
           <div style={{ fontSize: '1.8rem', fontWeight: 700, marginTop: '8px' }}>{jobs.length}</div>
-          <div style={{ color: '#10b981', fontSize: '0.76rem', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div
+            style={{
+              color: '#10b981',
+              fontSize: '0.76rem',
+              marginTop: '4px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
             <CheckCircle2 size={12} /> Isolamento Multi-tenant Ativo
           </div>
         </div>
@@ -512,15 +644,15 @@ export default function DashboardPage() {
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
-              Armazenamento
+              Armazenamento Privado
             </span>
             <UploadCloud size={18} color="#06b6d4" />
           </div>
           <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px', color: '#38bdf8' }}>
-            Cloud Storage Privado
+            Cloud Storage
           </div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
-            Upload Resumível (1 GB, máx. 2 GB)
+            Transmissão autenticada (HTTP 206)
           </div>
         </div>
 
@@ -531,22 +663,22 @@ export default function DashboardPage() {
             </span>
             <Layers size={18} color="#f59e0b" />
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px' }}>Google Cloud Tasks</div>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px' }}>Cloud Tasks & Run</div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
-            Idempotência determinística & OIDC
+            Processamento assíncrono idempotente
           </div>
         </div>
 
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
-              Diarização Neutra
+              Participantes Judiciais
             </span>
             <Users size={18} color="#ec4899" />
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px' }}>Falantes Neutros</div>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px' }}>Falantes & Funções</div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
-            Identificadores técnicos e edição livre
+            Identificação manual com papéis legais
           </div>
         </div>
       </section>
@@ -561,7 +693,10 @@ export default function DashboardPage() {
         }}
       >
         {/* Left Column: Job Directory */}
-        <div className="glass-panel" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div
+          className="glass-panel"
+          style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div
               style={{
@@ -581,7 +716,7 @@ export default function DashboardPage() {
                 type="text"
                 placeholder="Buscar arquivo ou referência..."
                 value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -596,50 +731,66 @@ export default function DashboardPage() {
 
           {/* Filter Pills */}
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {(['all', 'general', 'hearing', 'deposition', 'meeting', 'interview'] as const).map(type => (
-              <button
-                key={type}
-                onClick={() => setSelectedType(type)}
-                style={{
-                  fontSize: '0.72rem',
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid',
-                  borderColor: selectedType === type ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background: selectedType === type ? 'rgba(99, 102, 241, 0.25)' : 'transparent',
-                  color: selectedType === type ? '#ffffff' : 'var(--text-secondary)',
-                  cursor: 'pointer',
-                  fontWeight: selectedType === type ? 600 : 400,
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                {type === 'all'
-                  ? 'Todos'
-                  : type === 'general'
-                    ? 'Geral'
-                    : type === 'hearing'
-                      ? 'Audiência'
-                      : type === 'deposition'
-                        ? 'Depoimento'
-                        : type === 'meeting'
-                          ? 'Reunião'
-                          : 'Entrevista'}
-              </button>
-            ))}
+            {(['all', 'general', 'hearing', 'deposition', 'meeting', 'interview'] as const).map(
+              (type) => (
+                <button
+                  key={type}
+                  onClick={() => setSelectedType(type)}
+                  style={{
+                    fontSize: '0.72rem',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    border: '1px solid',
+                    borderColor:
+                      selectedType === type ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                    background:
+                      selectedType === type ? 'rgba(99, 102, 241, 0.25)' : 'transparent',
+                    color: selectedType === type ? '#ffffff' : 'var(--text-secondary)',
+                    cursor: 'pointer',
+                    fontWeight: selectedType === type ? 600 : 400,
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {type === 'all' ? 'Todos' : TYPE_LABELS[type]}
+                </button>
+              )
+            )}
           </div>
 
           {/* Job List */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '600px', overflowY: 'auto' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              maxHeight: '600px',
+              overflowY: 'auto',
+            }}
+          >
             {isLoading ? (
-              <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              <div
+                style={{
+                  padding: '24px',
+                  textAlign: 'center',
+                  color: 'var(--text-muted)',
+                  fontSize: '0.85rem',
+                }}
+              >
                 Carregando sessões...
               </div>
             ) : filteredJobs.length === 0 ? (
-              <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              <div
+                style={{
+                  padding: '32px 16px',
+                  textAlign: 'center',
+                  color: 'var(--text-muted)',
+                  fontSize: '0.85rem',
+                }}
+              >
                 Nenhuma sessão encontrada para este usuário.
               </div>
             ) : (
-              filteredJobs.map(job => {
+              filteredJobs.map((job) => {
                 const isSelected = job.id === selectedJob?.id;
                 return (
                   <div
@@ -651,11 +802,20 @@ export default function DashboardPage() {
                       cursor: 'pointer',
                       border: '1px solid',
                       borderColor: isSelected ? 'rgba(99, 102, 241, 0.5)' : 'transparent',
-                      background: isSelected ? 'rgba(99, 102, 241, 0.12)' : 'rgba(255, 255, 255, 0.02)',
+                      background: isSelected
+                        ? 'rgba(99, 102, 241, 0.12)'
+                        : 'rgba(255, 255, 255, 0.02)',
                       transition: 'all 0.15s ease',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '4px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        marginBottom: '4px',
+                      }}
+                    >
                       <span
                         style={{
                           fontSize: '0.7rem',
@@ -669,7 +829,11 @@ export default function DashboardPage() {
                                 ? 'rgba(59, 130, 246, 0.2)'
                                 : job.status === 'processing'
                                   ? 'rgba(245, 158, 11, 0.2)'
-                                  : 'rgba(148, 163, 184, 0.2)',
+                                  : job.status === 'failed'
+                                    ? 'rgba(239, 68, 68, 0.2)'
+                                    : job.status === 'cancelled'
+                                      ? 'rgba(148, 163, 184, 0.2)'
+                                      : 'rgba(99, 102, 241, 0.2)',
                           color:
                             job.status === 'completed'
                               ? '#34d399'
@@ -677,29 +841,43 @@ export default function DashboardPage() {
                                 ? '#60a5fa'
                                 : job.status === 'processing'
                                   ? '#fbbf24'
-                                  : '#cbd5e1',
+                                  : job.status === 'failed'
+                                    ? '#f87171'
+                                    : job.status === 'cancelled'
+                                      ? '#94a3b8'
+                                      : '#818cf8',
                         }}
                       >
-                        {job.status === 'completed'
-                          ? 'Concluído'
-                          : job.status === 'uploaded'
-                            ? 'Arquivo Enviado'
-                            : job.status === 'processing'
-                              ? 'Processando'
-                              : job.status === 'uploading'
-                                ? 'Enviando'
-                                : 'Pendente'}
+                        {STATUS_LABELS[job.status] || job.status}
                       </span>
                       <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
                         {new Date(job.createdAt).toLocaleDateString('pt-BR')}
                       </span>
                     </div>
-                    <h3 style={{ fontSize: '0.88rem', fontWeight: 600, color: '#f8fafc', marginBottom: '4px' }}>
+                    <h3
+                      style={{
+                        fontSize: '0.88rem',
+                        fontWeight: 600,
+                        color: '#f8fafc',
+                        marginBottom: '4px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {job.title}
                     </h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                      <span>{job.type}</span>
-                      {job.caseReference && <span>• {job.caseReference}</span>}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        fontSize: '0.75rem',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <span>{TYPE_LABELS[job.type] || job.type}</span>
+                      {job.caseReference && <span>• Ref: {job.caseReference}</span>}
                     </div>
                   </div>
                 );
@@ -710,11 +888,29 @@ export default function DashboardPage() {
 
         {/* Right Column: Job Workspace Detail */}
         {selectedJob ? (
-          <div className="glass-panel" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Header info */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div
+            className="glass-panel"
+            style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}
+          >
+            {/* Header info & Action Buttons */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                flexWrap: 'wrap',
+                gap: '12px',
+              }}
+            >
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    marginBottom: '8px',
+                  }}
+                >
                   <span
                     style={{
                       fontSize: '0.72rem',
@@ -726,26 +922,28 @@ export default function DashboardPage() {
                           ? 'rgba(16, 185, 129, 0.2)'
                           : selectedJob.status === 'uploaded'
                             ? 'rgba(59, 130, 246, 0.2)'
-                            : 'rgba(245, 158, 11, 0.2)',
+                            : selectedJob.status === 'processing'
+                              ? 'rgba(245, 158, 11, 0.2)'
+                              : selectedJob.status === 'failed'
+                                ? 'rgba(239, 68, 68, 0.2)'
+                                : 'rgba(148, 163, 184, 0.2)',
                       color:
                         selectedJob.status === 'completed'
                           ? '#34d399'
                           : selectedJob.status === 'uploaded'
                             ? '#60a5fa'
-                            : '#fbbf24',
+                            : selectedJob.status === 'processing'
+                              ? '#fbbf24'
+                              : selectedJob.status === 'failed'
+                                ? '#f87171'
+                                : '#cbd5e1',
                     }}
                   >
-                    {selectedJob.status === 'completed'
-                      ? 'Concluído'
-                      : selectedJob.status === 'uploaded'
-                        ? 'Arquivo Enviado'
-                        : selectedJob.status === 'processing'
-                          ? 'Processando'
-                          : selectedJob.status}
+                    {STATUS_LABELS[selectedJob.status] || selectedJob.status}
                   </span>
                   {selectedJob.caseReference && (
                     <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                      Ref: {selectedJob.caseReference}
+                      Processo: {selectedJob.caseReference}
                     </span>
                   )}
                 </div>
@@ -754,8 +952,33 @@ export default function DashboardPage() {
                 </h2>
               </div>
 
-              {selectedJob.result?.fullText && (
-                <div style={{ display: 'flex', gap: '10px' }}>
+              {/* Action buttons (Copy, Identify Speakers, Delete) */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {selectedJob.result?.speakers && selectedJob.result.speakers.length > 0 && (
+                  <button
+                    id="btn-identify-speakers"
+                    onClick={() => setIsSpeakerModalOpen(true)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 12px',
+                      background: 'rgba(99, 102, 241, 0.12)',
+                      border: '1px solid rgba(99, 102, 241, 0.3)',
+                      borderRadius: '8px',
+                      color: '#a5b4fc',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <UserCheck size={14} />
+                    Identificar Falantes
+                  </button>
+                )}
+
+                {selectedJob.result?.fullText && (
                   <button
                     id="btn-copy-transcript"
                     onClick={handleCopyTranscript}
@@ -763,7 +986,7 @@ export default function DashboardPage() {
                       display: 'flex',
                       alignItems: 'center',
                       gap: '6px',
-                      padding: '8px 14px',
+                      padding: '8px 12px',
                       background: 'rgba(255, 255, 255, 0.05)',
                       border: '1px solid var(--border-subtle)',
                       borderRadius: '8px',
@@ -774,83 +997,161 @@ export default function DashboardPage() {
                     }}
                   >
                     <Copy size={14} />
-                    {copied ? 'Copiado!' : 'Copiar Texto Integral'}
+                    {copied ? 'Copiado!' : 'Copiar Texto'}
                   </button>
-                </div>
-              )}
-            </div>
+                )}
 
-            {/* Audio Scrubber Mock Player */}
-            {selectedJob.audioMetadata && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '16px',
-                  background: 'rgba(0, 0, 0, 0.3)',
-                  padding: '12px 18px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
                 <button
+                  id="btn-delete-session"
+                  onClick={() => setIsDeleteModalOpen(true)}
+                  title={isSelectedJobActive ? 'Cancelar processamento' : 'Excluir sessão'}
                   style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '50%',
-                    background: 'var(--accent-primary)',
-                    border: 'none',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '8px 12px',
+                    background: isSelectedJobActive
+                      ? 'rgba(245, 158, 11, 0.1)'
+                      : 'rgba(239, 68, 68, 0.1)',
+                    border: isSelectedJobActive
+                      ? '1px solid rgba(245, 158, 11, 0.3)'
+                      : '1px solid rgba(239, 68, 68, 0.3)',
+                    borderRadius: '8px',
+                    color: isSelectedJobActive ? '#fbbf24' : '#fca5a5',
+                    fontSize: '0.8rem',
+                    fontWeight: 500,
                     cursor: 'pointer',
-                    color: '#ffffff',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  <Play size={16} style={{ marginLeft: '2px' }} />
+                  <Trash2 size={14} />
+                  {isSelectedJobActive ? 'Cancelar' : 'Excluir'}
                 </button>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '4px' }}>
-                    <span>00:00.0</span>
-                    <span>
-                      {selectedJob.audioMetadata.durationSeconds > 0
-                        ? formatSeconds(selectedJob.audioMetadata.durationSeconds)
-                        : formatBytes(selectedJob.audioMetadata.fileSizeBytes)}
+              </div>
+            </div>
+
+            {/* REAL-TIME PROGRESS CARD (When active: uploaded, queued, processing) */}
+            {isSelectedJobActive && (
+              <div
+                style={{
+                  background: 'rgba(15, 23, 42, 0.7)',
+                  border: '1px solid rgba(99, 102, 241, 0.35)',
+                  borderRadius: '12px',
+                  padding: '16px 20px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Loader2 size={16} className="animate-spin text-indigo-400" />
+                    <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#f8fafc' }}>
+                      {selectedJob.progress?.stage
+                        ? STAGE_LABELS[selectedJob.progress.stage] || selectedJob.progress.stage
+                        : selectedJob.status === 'processing'
+                          ? 'Transcrevendo áudio'
+                          : 'Aguardando início na fila'}
                     </span>
+                    {selectedJob.progress?.currentChunk !== undefined &&
+                      selectedJob.progress?.totalChunks !== undefined &&
+                      selectedJob.progress.totalChunks > 0 && (
+                        <span
+                          style={{
+                            fontSize: '0.74rem',
+                            color: '#a5b4fc',
+                            background: 'rgba(99, 102, 241, 0.15)',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            fontWeight: 500,
+                          }}
+                        >
+                          Trecho {selectedJob.progress.currentChunk} de {selectedJob.progress.totalChunks}
+                        </span>
+                      )}
                   </div>
+                  <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#38bdf8' }}>
+                    {selectedJob.progress?.percent !== undefined
+                      ? `${selectedJob.progress.percent}%`
+                      : selectedJob.status === 'processing'
+                        ? 'Processando'
+                        : '0%'}
+                  </span>
+                </div>
+
+                {/* Monotonic Progress Bar */}
+                <div
+                  style={{
+                    height: '8px',
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    borderRadius: '999px',
+                    overflow: 'hidden',
+                  }}
+                >
                   <div
                     style={{
-                      height: '6px',
-                      background: 'rgba(255, 255, 255, 0.1)',
+                      height: '100%',
+                      width: `${Math.min(100, Math.max(5, selectedJob.progress?.percent ?? 10))}%`,
+                      background: 'linear-gradient(90deg, #6366f1, #06b6d4)',
                       borderRadius: '999px',
-                      overflow: 'hidden',
-                      position: 'relative',
+                      transition: 'width 0.4s ease',
                     }}
-                  >
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: selectedJob.status === 'completed' ? '100%' : '35%',
-                        background: 'linear-gradient(90deg, #6366f1, #06b6d4)',
-                        borderRadius: '999px',
-                      }}
-                    />
-                  </div>
+                  />
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)' }}>
-                  <Volume2 size={16} />
-                  <span style={{ fontSize: '0.76rem' }}>
-                    {selectedJob.audioMetadata.mimeType.includes('video') ? 'Vídeo (Áudio Privado)' : '16 kHz mono'}
-                  </span>
+
+                {/* Progress Details & ETA */}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    fontSize: '0.78rem',
+                    color: '#94a3b8',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Activity size={14} color="#60a5fa" />
+                    <span>Processando via Google Cloud Run Job & Gemini</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#cbd5e1' }}>
+                    <Clock size={14} color="#f59e0b" />
+                    <span>
+                      {typeof selectedJob.progress?.estimatedRemainingSeconds === 'number'
+                        ? selectedJob.progress.estimatedRemainingSeconds < 60
+                          ? 'Tempo restante estimado: menos de 1 min'
+                          : `Tempo restante estimado: aproximadamente ${Math.ceil(
+                              selectedJob.progress.estimatedRemainingSeconds / 60
+                            )} min`
+                        : selectedJob.status === 'processing'
+                          ? 'Calculando tempo restante...'
+                          : 'Aguardando processamento'}
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
 
+            {/* REAL MEDIA PLAYER (Only when audio/video metadata exists and file is available) */}
+            {selectedJob.audioMetadata && (
+              <MediaPlayer
+                key={selectedJob.id}
+                jobId={selectedJob.id}
+                audioMetadata={selectedJob.audioMetadata}
+                token={userToken}
+                seekTime={seekTime}
+              />
+            )}
+
             {/* Navigation Tabs */}
-            <div style={{ display: 'flex', gap: '12px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '2px' }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: '12px',
+                borderBottom: '1px solid var(--border-subtle)',
+                paddingBottom: '2px',
+              }}
+            >
               <button
                 id="tab-segments"
                 onClick={() => setActiveTab('segments')}
@@ -865,11 +1166,38 @@ export default function DashboardPage() {
                   fontWeight: activeTab === 'segments' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
-                  borderBottom: activeTab === 'segments' ? '2px solid var(--accent-primary)' : '2px solid transparent',
+                  borderBottom:
+                    activeTab === 'segments'
+                      ? '2px solid var(--accent-primary)'
+                      : '2px solid transparent',
                 }}
               >
                 <FileText size={15} />
                 Transcrição com Falantes
+              </button>
+
+              <button
+                id="tab-report"
+                onClick={() => setActiveTab('report')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '10px 14px',
+                  border: 'none',
+                  background: 'transparent',
+                  color: activeTab === 'report' ? '#ffffff' : 'var(--text-secondary)',
+                  fontWeight: activeTab === 'report' ? 600 : 500,
+                  fontSize: '0.88rem',
+                  cursor: 'pointer',
+                  borderBottom:
+                    activeTab === 'report'
+                      ? '2px solid var(--accent-primary)'
+                      : '2px solid transparent',
+                }}
+              >
+                <FileText size={15} />
+                Relatório Oficial
               </button>
 
               <button
@@ -886,7 +1214,10 @@ export default function DashboardPage() {
                   fontWeight: activeTab === 'summary' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
-                  borderBottom: activeTab === 'summary' ? '2px solid var(--accent-primary)' : '2px solid transparent',
+                  borderBottom:
+                    activeTab === 'summary'
+                      ? '2px solid var(--accent-primary)'
+                      : '2px solid transparent',
                 }}
               >
                 <FileText size={15} />
@@ -907,7 +1238,10 @@ export default function DashboardPage() {
                   fontWeight: activeTab === 'metadata' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
-                  borderBottom: activeTab === 'metadata' ? '2px solid var(--accent-primary)' : '2px solid transparent',
+                  borderBottom:
+                    activeTab === 'metadata'
+                      ? '2px solid var(--accent-primary)'
+                      : '2px solid transparent',
                 }}
               >
                 <Layers size={15} />
@@ -915,130 +1249,125 @@ export default function DashboardPage() {
               </button>
             </div>
 
-            {/* Tab 1: Segments Diarization or Uploaded State Banner */}
+            {/* TAB 1: Segments Diarization */}
             {activeTab === 'segments' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {/* Specific requirement for F0.2: File uploaded waiting processing */}
+                {/* Specific banner if file is uploaded or processing without segments yet */}
                 {selectedJob.status === 'uploaded' && (
                   <div
                     style={{
-                      padding: '42px 24px',
+                      padding: '36px 24px',
                       textAlign: 'center',
                       background: 'rgba(59, 130, 246, 0.08)',
                       borderRadius: '12px',
                       border: '1px solid rgba(59, 130, 246, 0.25)',
                     }}
                   >
-                    <CheckCircle2 size={40} color="#60a5fa" style={{ margin: '0 auto 14px' }} />
-                    <h3 style={{ fontSize: '1.15rem', fontWeight: 600, color: '#93c5fd', marginBottom: '8px' }}>
-                      Arquivo enviado — aguardando processamento
+                    <CheckCircle2 size={36} color="#60a5fa" style={{ margin: '0 auto 12px' }} />
+                    <h3
+                      style={{
+                        fontSize: '1.1rem',
+                        fontWeight: 600,
+                        color: '#93c5fd',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      Arquivo enviado com sucesso
                     </h3>
-                    <p style={{ fontSize: '0.88rem', color: '#cbd5e1', maxWidth: '520px', margin: '0 auto', lineHeight: '1.5' }}>
-                      O arquivo foi armazenado de forma segura no Google Cloud Storage e a tarefa de transcrição foi enfileirada no Google Cloud Tasks.
+                    <p
+                      style={{
+                        fontSize: '0.86rem',
+                        color: '#cbd5e1',
+                        maxWidth: '520px',
+                        margin: '0 auto',
+                        lineHeight: '1.5',
+                      }}
+                    >
+                      O arquivo foi armazenado de forma segura no Google Cloud Storage e a tarefa de
+                      transcrição foi adicionada à fila para execução assíncrona.
                     </p>
                   </div>
                 )}
 
-                {/* Speaker roster legend with renaming button */}
-                {selectedJob.result?.speakers && (
+                {/* Speaker roster summary with quick button */}
+                {selectedJob.result?.speakers && selectedJob.result.speakers.length > 0 && (
                   <div
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '12px',
+                      justifyContent: 'space-between',
                       flexWrap: 'wrap',
+                      gap: '10px',
                       background: 'rgba(255, 255, 255, 0.02)',
-                      padding: '10px 14px',
-                      borderRadius: '8px',
+                      padding: '12px 16px',
+                      borderRadius: '10px',
                       border: '1px solid var(--border-subtle)',
                     }}
                   >
-                    <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                      FALANTES DIARIZADOS:
-                    </span>
-                    {selectedJob.result.speakers.map(s => {
-                      const isEditing = editingSpeakerId === s.speakerId;
-                      return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        FALANTES:
+                      </span>
+                      {selectedJob.result.speakers.map((s) => (
                         <div
                           key={s.speakerId}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '6px',
-                            background: 'rgba(99, 102, 241, 0.1)',
-                            border: '1px solid rgba(99, 102, 241, 0.25)',
+                            background: s.manuallyConfirmed
+                              ? 'rgba(16, 185, 129, 0.12)'
+                              : 'rgba(99, 102, 241, 0.1)',
+                            border: s.manuallyConfirmed
+                              ? '1px solid rgba(16, 185, 129, 0.3)'
+                              : '1px solid rgba(99, 102, 241, 0.25)',
                             padding: '3px 8px',
                             borderRadius: '6px',
+                            fontSize: '0.76rem',
                           }}
                         >
-                          <span style={{ fontSize: '0.72rem', color: '#818cf8', fontWeight: 600 }}>
-                            {s.technicalLabel}
+                          <span style={{ color: '#818cf8', fontWeight: 600 }}>
+                            {s.technicalLabel || s.speakerId}
                           </span>
-                          {isEditing ? (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <input
-                                type="text"
-                                value={editSpeakerName}
-                                onChange={e => setEditSpeakerName(e.target.value)}
-                                style={{
-                                  background: '#0f172a',
-                                  border: '1px solid #6366f1',
-                                  color: '#ffffff',
-                                  fontSize: '0.78rem',
-                                  padding: '2px 4px',
-                                  borderRadius: '4px',
-                                  width: '90px',
-                                }}
-                                autoFocus
-                              />
-                              <button
-                                onClick={() => handleUpdateSpeaker(s.speakerId)}
-                                style={{
-                                  background: 'none',
-                                  border: 'none',
-                                  color: '#34d399',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                }}
-                              >
-                                <Check size={14} />
-                              </button>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: '0.78rem', color: '#cbd5e1', fontWeight: 500 }}>
-                              {s.displayName}
+                          <span style={{ color: '#f8fafc', fontWeight: 500 }}>
+                            {s.displayName || s.speakerId}
+                          </span>
+                          {s.role && (
+                            <span style={{ color: '#94a3b8', fontSize: '0.7rem' }}>
+                              ({s.role})
                             </span>
                           )}
-                          {!isEditing && (
-                            <button
-                              onClick={() => {
-                                setEditingSpeakerId(s.speakerId);
-                                setEditSpeakerName(s.displayName);
-                              }}
-                              title="Renomear falante"
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: 'var(--text-muted)',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                padding: '1px',
-                              }}
-                            >
-                              <Edit2 size={12} />
-                            </button>
-                          )}
                         </div>
-                      );
-                    })}
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => setIsSpeakerModalOpen(true)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '5px 10px',
+                        background: 'rgba(99, 102, 241, 0.15)',
+                        border: '1px solid rgba(99, 102, 241, 0.3)',
+                        borderRadius: '6px',
+                        color: '#c7d2fe',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <UserCheck size={12} />
+                      Editar Falantes
+                    </button>
                   </div>
                 )}
 
                 {/* Segments Timeline */}
                 {selectedJob.status !== 'uploaded' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '6px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '4px' }}>
                     {selectedJob.result?.segments && selectedJob.result.segments.length > 0 ? (
-                      selectedJob.result.segments.map(seg => (
+                      selectedJob.result.segments.map((seg) => (
                         <div
                           key={seg.id}
                           style={{
@@ -1051,31 +1380,46 @@ export default function DashboardPage() {
                             gap: '8px',
                           }}
                         >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                            }}
+                          >
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <span
+                              {/* Clickable timestamp that seeks the player */}
+                              <button
+                                onClick={() => setSeekTime(seg.startTime)}
+                                title="Reproduzir a partir deste trecho"
                                 style={{
                                   fontSize: '0.74rem',
                                   fontFamily: 'monospace',
-                                  color: '#94a3b8',
-                                  background: 'rgba(0, 0, 0, 0.3)',
-                                  padding: '2px 6px',
+                                  color: '#38bdf8',
+                                  background: 'rgba(56, 189, 248, 0.1)',
+                                  border: '1px solid rgba(56, 189, 248, 0.25)',
+                                  padding: '2px 8px',
                                   borderRadius: '4px',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
                                 }}
                               >
-                                {formatSeconds(seg.startTime)} - {formatSeconds(seg.endTime)}
-                              </span>
+                                {formatTimeDisplay(seg.startTime)} - {formatTimeDisplay(seg.endTime)}
+                              </button>
                               <span
                                 style={{
-                                  fontSize: '0.74rem',
+                                  fontSize: '0.76rem',
                                   color: '#a5b4fc',
                                   background: 'rgba(99, 102, 241, 0.15)',
-                                  padding: '2px 6px',
+                                  padding: '2px 8px',
                                   borderRadius: '4px',
                                   fontWeight: 600,
                                 }}
                               >
-                                {seg.displayName} ({seg.technicalLabel})
+                                {seg.displayName}
+                                {seg.role && ` — ${seg.role}`}
                               </span>
                             </div>
                             <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 600 }}>
@@ -1088,9 +1432,15 @@ export default function DashboardPage() {
                         </div>
                       ))
                     ) : (
-                      <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                      <div
+                        style={{
+                          padding: '40px',
+                          textAlign: 'center',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
                         {selectedJob.status === 'processing'
-                          ? 'O áudio está sendo processado na fila...'
+                          ? 'A transcrição está em andamento na fila assíncrona...'
                           : 'Nenhum segmento transcrito disponível.'}
                       </div>
                     )}
@@ -1099,7 +1449,10 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* Tab 2: Summary */}
+            {/* TAB 2: Standardized Report */}
+            {activeTab === 'report' && <TranscriptionReport job={selectedJob} />}
+
+            {/* TAB 3: Summary */}
             {activeTab === 'summary' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div
@@ -1110,7 +1463,14 @@ export default function DashboardPage() {
                     padding: '18px',
                   }}
                 >
-                  <h4 style={{ fontSize: '0.94rem', fontWeight: 600, color: '#c7d2fe', marginBottom: '8px' }}>
+                  <h4
+                    style={{
+                      fontSize: '0.94rem',
+                      fontWeight: 600,
+                      color: '#c7d2fe',
+                      marginBottom: '8px',
+                    }}
+                  >
                     Resumo do Registro
                   </h4>
                   <p style={{ fontSize: '0.9rem', lineHeight: '1.6', color: '#e2e8f0' }}>
@@ -1120,21 +1480,54 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* Tab 3: Metadata & Architecture */}
+            {/* TAB 4: Metadata & Architecture */}
             {activeTab === 'metadata' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '16px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                  <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: '#f1f5f9', marginBottom: '12px' }}>
+                <div
+                  style={{
+                    background: 'rgba(0, 0, 0, 0.3)',
+                    padding: '16px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <h4
+                    style={{
+                      fontSize: '0.9rem',
+                      fontWeight: 600,
+                      color: '#f1f5f9',
+                      marginBottom: '12px',
+                    }}
+                  >
                     Parâmetros Técnicos do Arquivo & Nuvem
                   </h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', fontSize: '0.84rem' }}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, 1fr)',
+                      gap: '12px',
+                      fontSize: '0.84rem',
+                    }}
+                  >
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Arquivo Original: </span>
-                      <span style={{ color: '#f8fafc' }}>{selectedJob.audioMetadata?.fileName || 'N/A'}</span>
+                      <span style={{ color: '#f8fafc' }}>
+                        {selectedJob.audioMetadata?.fileName || 'N/A'}
+                      </span>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>MIME Type: </span>
-                      <span style={{ color: '#f8fafc' }}>{selectedJob.audioMetadata?.mimeType || 'N/A'}</span>
+                      <span style={{ color: '#f8fafc' }}>
+                        {selectedJob.audioMetadata?.mimeType || 'N/A'}
+                      </span>
+                    </div>
+                    <div>
+                      <span style={{ color: 'var(--text-muted)' }}>Duração Real (ffprobe): </span>
+                      <span style={{ color: '#f8fafc' }}>
+                        {selectedJob.audioMetadata?.durationSeconds
+                          ? formatTimeDisplay(selectedJob.audioMetadata.durationSeconds)
+                          : '00:00'}
+                      </span>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Tamanho em Disco: </span>
@@ -1146,7 +1539,15 @@ export default function DashboardPage() {
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Proprietário (UID): </span>
-                      <code style={{ color: '#a5b4fc', fontSize: '0.76rem' }}>{selectedJob.userId}</code>
+                      <code style={{ color: '#a5b4fc', fontSize: '0.76rem' }}>
+                        {selectedJob.userId}
+                      </code>
+                    </div>
+                    <div>
+                      <span style={{ color: 'var(--text-muted)' }}>Status da Sessão: </span>
+                      <span style={{ color: '#38bdf8' }}>
+                        {STATUS_LABELS[selectedJob.status] || selectedJob.status}
+                      </span>
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
                       <span style={{ color: 'var(--text-muted)' }}>URI Privada no Cloud Storage: </span>
@@ -1157,28 +1558,56 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                <div style={{ background: 'rgba(0, 0, 0, 0.3)', padding: '16px', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
-                  <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: '#f1f5f9', marginBottom: '12px' }}>
+                <div
+                  style={{
+                    background: 'rgba(0, 0, 0, 0.3)',
+                    padding: '16px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <h4
+                    style={{
+                      fontSize: '0.9rem',
+                      fontWeight: 600,
+                      color: '#f1f5f9',
+                      marginBottom: '12px',
+                    }}
+                  >
                     Configuração de Reconhecimento e Diarização
                   </h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', fontSize: '0.84rem' }}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, 1fr)',
+                      gap: '12px',
+                      fontSize: '0.84rem',
+                    }}
+                  >
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Idioma: </span>
-                      <span style={{ color: '#f8fafc' }}>{selectedJob.diarizationConfig.languageCode}</span>
+                      <span style={{ color: '#f8fafc' }}>
+                        {selectedJob.diarizationConfig.languageCode}
+                      </span>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Diarização Ativa: </span>
-                      <span style={{ color: '#10b981' }}>{selectedJob.diarizationConfig.enableSpeakerDiarization ? 'Sim' : 'Não'}</span>
+                      <span style={{ color: '#10b981' }}>
+                        {selectedJob.diarizationConfig.enableSpeakerDiarization ? 'Sim' : 'Não'}
+                      </span>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Faixa de Falantes: </span>
                       <span style={{ color: '#f8fafc' }}>
-                        {selectedJob.diarizationConfig.minSpeakers} a {selectedJob.diarizationConfig.maxSpeakers}
+                        {selectedJob.diarizationConfig.minSpeakers} a{' '}
+                        {selectedJob.diarizationConfig.maxSpeakers}
                       </span>
                     </div>
                     <div>
                       <span style={{ color: 'var(--text-muted)' }}>Identificador Único: </span>
-                      <code style={{ color: '#94a3b8', fontSize: '0.76rem' }}>{selectedJob.id}</code>
+                      <code style={{ color: '#94a3b8', fontSize: '0.76rem' }}>
+                        {selectedJob.id}
+                      </code>
                     </div>
                   </div>
                 </div>
@@ -1186,13 +1615,41 @@ export default function DashboardPage() {
             )}
           </div>
         ) : (
-          <div className="glass-panel" style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          <div
+            className="glass-panel"
+            style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}
+          >
             Selecione uma sessão à esquerda para inspecionar os detalhes.
           </div>
         )}
       </div>
 
-      {/* Modal: New Transcription Session with Direct Cloud Storage Upload */}
+      {/* Modal: Speaker Identification Modal */}
+      {isSpeakerModalOpen && selectedJob?.result?.speakers && (
+        <SpeakerModal
+          jobId={selectedJob.id}
+          speakers={selectedJob.result.speakers}
+          token={userToken}
+          onClose={() => setIsSpeakerModalOpen(false)}
+          onSaved={(updated) => {
+            handleSpeakersSaved(updated);
+            setIsSpeakerModalOpen(false);
+          }}
+        />
+      )}
+
+      {/* Modal: Delete / Cancel Confirmation */}
+      {isDeleteModalOpen && selectedJob && (
+        <DeleteConfirmModal
+          isOpen={isDeleteModalOpen}
+          onClose={() => setIsDeleteModalOpen(false)}
+          onConfirm={handleDeleteJob}
+          sessionTitle={selectedJob.title}
+          status={selectedJob.status}
+        />
+      )}
+
+      {/* Modal: New Transcription Session */}
       {isModalOpen && (
         <div
           style={{
@@ -1244,7 +1701,15 @@ export default function DashboardPage() {
 
             <form onSubmit={handleCreateJob} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: '#e2e8f0',
+                    marginBottom: '6px',
+                  }}
+                >
                   Título da Gravação *
                 </label>
                 <input
@@ -1253,7 +1718,7 @@ export default function DashboardPage() {
                   required
                   placeholder="Ex: Audiência de Instrução e Julgamento 01"
                   value={newTitle}
-                  onChange={e => setNewTitle(e.target.value)}
+                  onChange={(e) => setNewTitle(e.target.value)}
                   style={{
                     width: '100%',
                     padding: '10px 14px',
@@ -1268,13 +1733,21 @@ export default function DashboardPage() {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: '#e2e8f0',
+                    marginBottom: '6px',
+                  }}
+                >
                   Tipo de Sessão
                 </label>
                 <select
                   id="select-type"
                   value={newType}
-                  onChange={e => setNewType(e.target.value as TranscriptionType)}
+                  onChange={(e) => setNewType(e.target.value as TranscriptionType)}
                   style={{
                     width: '100%',
                     padding: '10px 14px',
@@ -1295,15 +1768,23 @@ export default function DashboardPage() {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
-                  Referência Interna do Usuário (Opcional)
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: '#e2e8f0',
+                    marginBottom: '6px',
+                  }}
+                >
+                  Número ou Referência do Processo (Opcional)
                 </label>
                 <input
                   id="input-reference"
                   type="text"
-                  placeholder="Ex: Pasta 102/2026 ou código interno"
+                  placeholder="Ex: 0001234-56.2026.8.26.0100"
                   value={newReference}
-                  onChange={e => setNewReference(e.target.value)}
+                  onChange={(e) => setNewReference(e.target.value)}
                   style={{
                     width: '100%',
                     padding: '10px 14px',
@@ -1319,7 +1800,15 @@ export default function DashboardPage() {
 
               {/* File Upload Selector */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '6px' }}>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: '#e2e8f0',
+                    marginBottom: '6px',
+                  }}
+                >
                   Arquivo de Mídia (Áudio ou Vídeo, padrão 1 GB, máx. 2 GB)
                 </label>
                 <div
@@ -1336,7 +1825,7 @@ export default function DashboardPage() {
                   <input
                     type="file"
                     accept="audio/*,video/*"
-                    onChange={e => {
+                    onChange={(e) => {
                       if (e.target.files && e.target.files[0]) {
                         const file = e.target.files[0];
                         if (file.size > 1024 * 1024 * 1024) {
@@ -1360,7 +1849,14 @@ export default function DashboardPage() {
                     }}
                   />
                   {selectedFile ? (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '10px',
+                      }}
+                    >
                       {selectedFile.type.startsWith('video') ? (
                         <FileVideo size={22} color="#38bdf8" />
                       ) : (
@@ -1381,8 +1877,14 @@ export default function DashboardPage() {
                       <div style={{ fontSize: '0.84rem', color: '#cbd5e1' }}>
                         Clique ou arraste um arquivo de áudio ou vídeo aqui
                       </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        Formatos permitidos: MP3, WAV, AAC, M4A, OGG, MP4, MOV, MKV, etc.
+                      <div
+                        style={{
+                          fontSize: '0.72rem',
+                          color: 'var(--text-muted)',
+                          marginTop: '2px',
+                        }}
+                      >
+                        Formatos suportados: MP4, MOV, MKV, AVI, MP3, WAV, AAC, M4A, OGG
                       </div>
                     </div>
                   )}
@@ -1392,7 +1894,15 @@ export default function DashboardPage() {
               {/* Progress Bar during Upload */}
               {uploadProgress !== null && (
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: '#cbd5e1', marginBottom: '4px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '0.76rem',
+                      color: '#cbd5e1',
+                      marginBottom: '4px',
+                    }}
+                  >
                     <span>Enviando diretamente para o Cloud Storage...</span>
                     <span>{uploadProgress}%</span>
                   </div>
@@ -1416,7 +1926,14 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '10px',
+                  marginTop: '12px',
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
@@ -1450,7 +1967,11 @@ export default function DashboardPage() {
                     opacity: isSubmitting ? 0.7 : 1,
                   }}
                 >
-                  {isSubmitting ? (uploadProgress !== null ? 'Enviando...' : 'Criando...') : 'Iniciar Sessão'}
+                  {isSubmitting
+                    ? uploadProgress !== null
+                      ? 'Enviando...'
+                      : 'Criando...'
+                    : 'Iniciar Sessão'}
                 </button>
               </div>
             </form>

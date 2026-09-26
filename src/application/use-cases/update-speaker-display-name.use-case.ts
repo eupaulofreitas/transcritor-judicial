@@ -38,12 +38,16 @@ export class UpdateSpeakerDisplayNameUseCase {
       throw new ForbiddenError('Acesso negado: você não tem permissão para alterar este recurso.');
     }
 
-    job.updateSpeakerDisplayName(
-      parseResult.data.speakerId,
-      parseResult.data.displayName
-    );
+    job.updateSpeaker({
+      speakerId: parseResult.data.speakerId,
+      displayName: parseResult.data.displayName,
+      role: parseResult.data.role,
+      notes: parseResult.data.notes,
+      updatedBy: userId,
+    });
 
     await this.repository.save(job);
     return job.toJSON();
   }
 }
+

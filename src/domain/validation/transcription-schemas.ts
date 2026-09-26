@@ -32,10 +32,15 @@ export const CreateTranscriptionJobSchema = z.object({
   }),
 });
 
-export const UpdateSpeakerDisplayNameSchema = z.object({
+export const UpdateSpeakerSchema = z.object({
   speakerId: z.string().min(1, 'O identificador do falante é obrigatório'),
   displayName: z.string().trim().min(1, 'O nome de exibição não pode ser vazio').max(100),
+  role: z.string().trim().max(100).optional(),
+  notes: z.string().trim().max(500).optional(),
 });
+
+export const UpdateSpeakerDisplayNameSchema = UpdateSpeakerSchema;
+
 
 export const RequestUploadUrlSchema = z.object({
   title: z.string().trim().min(3, 'O título deve ter no mínimo 3 caracteres').max(200),

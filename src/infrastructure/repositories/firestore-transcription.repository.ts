@@ -17,7 +17,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
     const docRef = this.db.collection('transcriptions').doc(job.id);
     const data = job.toJSON();
 
-    const firestoreData = {
+    const firestoreData: Record<string, unknown> = {
       id: data.id,
       userId: data.userId,
       title: data.title,
@@ -27,10 +27,20 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       audioMetadata: data.audioMetadata ?? null,
       diarizationConfig: data.diarizationConfig,
       result: data.result ?? null,
+      progress: data.progress
+        ? {
+            ...data.progress,
+            startedAt: Timestamp.fromDate(new Date(data.progress.startedAt)),
+            updatedAt: Timestamp.fromDate(new Date(data.progress.updatedAt)),
+          }
+        : null,
+      cancellationRequested: data.cancellationRequested ?? false,
+      deletionRequested: data.deletionRequested ?? false,
       errorMessage: data.errorMessage ?? null,
       createdAt: Timestamp.fromDate(data.createdAt),
       updatedAt: FieldValue.serverTimestamp(),
     };
+
 
     const subOps: Array<{ ref: FirebaseFirestore.DocumentReference; data: unknown }> = [];
     const obsoleteDocRefs: FirebaseFirestore.DocumentReference[] = [];
@@ -217,6 +227,31 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
 
   public async delete(id: string): Promise<void> {
     const docRef = this.db.collection('transcriptions').doc(id);
+
+    // Recursively clean subcollections (blocks, speakers, analyses)
+    const subcollections = ['blocks', 'speakers', 'analyses'];
+    for (const subName of subcollections) {
+      try {
+        const subColl = docRef.collection(subName);
+        const snap = await subColl.get();
+        if (!snap.empty) {
+          const batch = this.db.batch();
+          snap.docs.forEach(d => batch.delete(d.ref));
+          await batch.commit();
+        }
+      } catch {
+        // Safe fallback if subcollection does not exist
+      }
+    }
+
+    // Clean any lingering lease document
+    try {
+      await this.db.collection('transcription_leases').doc(id).delete();
+    } catch {
+      // Safe fallback
+    }
+
+    // Delete the main document
     await docRef.delete();
   }
 
@@ -231,6 +266,28 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
         ? data.updatedAt.toDate()
         : new Date(data.updatedAt || Date.now());
 
+    let progress = null;
+    if (data.progress) {
+      progress = {
+        stage: data.progress.stage,
+        percent: data.progress.percent ?? 0,
+        currentChunk: data.progress.currentChunk,
+        totalChunks: data.progress.totalChunks,
+        processedDurationSeconds: data.progress.processedDurationSeconds,
+        totalDurationSeconds: data.progress.totalDurationSeconds,
+        estimatedRemainingSeconds: data.progress.estimatedRemainingSeconds,
+        startedAt:
+          data.progress.startedAt instanceof Timestamp
+            ? data.progress.startedAt.toDate()
+            : new Date(data.progress.startedAt || Date.now()),
+        updatedAt:
+          data.progress.updatedAt instanceof Timestamp
+            ? data.progress.updatedAt.toDate()
+            : new Date(data.progress.updatedAt || Date.now()),
+        message: data.progress.message,
+      };
+    }
+
     const props: TranscriptionJobProps = {
       id: data.id,
       userId: data.userId,
@@ -241,6 +298,9 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       audioMetadata: data.audioMetadata ?? null,
       diarizationConfig: data.diarizationConfig,
       result: data.result ?? null,
+      progress,
+      cancellationRequested: data.cancellationRequested ?? false,
+      deletionRequested: data.deletionRequested ?? false,
       errorMessage: data.errorMessage ?? null,
       createdAt,
       updatedAt,
@@ -249,3 +309,4 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
     return new TranscriptionJob(props);
   }
 }
+

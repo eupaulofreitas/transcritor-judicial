@@ -219,11 +219,36 @@ export class ProcessTranscriptionTaskUseCase {
       }
     }
 
+    // Check cooperative cancellation before advancing to processing
+    if (job.cancellationRequested || job.status === 'cancelled') {
+
+      logStructured({
+        severity: 'INFO',
+        message: 'Tarefa cancelada antes do processamento pesado',
+        transcriptionId: job.id,
+      });
+      if (job.status !== 'cancelled') {
+        job.updateStatus('cancelled');
+        await this.repository.save(job);
+      }
+      return {
+        success: false,
+        transcriptionId: job.id,
+        status: 'cancelled',
+        idempotent: false,
+        terminal: true,
+        message: 'Processamento cancelado pelo usuário.',
+      };
+    }
+
     // 5. Advance status to 'processing'
     if (job.status !== 'processing') {
       job.updateStatus('processing');
       await this.repository.save(job);
     }
+
+    const jobStartTime = new Date();
+
 
     let downloadedMedia: DownloadedMedia | null = null;
     let preparedMedia: PreparedMedia | null = null;
@@ -232,6 +257,15 @@ export class ProcessTranscriptionTaskUseCase {
     try {
       // 6. Download media from Storage to local temp
       const downloadStart = Date.now();
+      job.updateProgress({
+        stage: 'downloading',
+        percent: 8,
+        startedAt: jobStartTime,
+        updatedAt: new Date(),
+        message: 'Baixando arquivo de mídia',
+      });
+      await this.repository.save(job);
+
       logStructured({
         severity: 'INFO',
         message: 'Iniciando download do arquivo de mídia do Cloud Storage',
@@ -252,8 +286,39 @@ export class ProcessTranscriptionTaskUseCase {
         latencyMs: Date.now() - downloadStart,
       });
 
+      // Check cancellation after download
+      const afterDownloadCheck = await this.repository.findById(job.id);
+      if (afterDownloadCheck?.cancellationRequested || afterDownloadCheck?.status === 'cancelled') {
+        job.updateStatus('cancelled');
+        job.updateProgress({
+          stage: 'cancelled',
+          percent: 8,
+          startedAt: jobStartTime,
+          updatedAt: new Date(),
+          message: 'Cancelado pelo usuário',
+        });
+        await this.repository.save(job);
+        return {
+          success: false,
+          transcriptionId: job.id,
+          status: 'cancelled',
+          idempotent: false,
+          terminal: true,
+          message: 'Processamento cancelado pelo usuário.',
+        };
+      }
+
       // 7. Prepare media (technical inspection and lossless audio extraction)
       const prepStart = Date.now();
+      job.updateProgress({
+        stage: 'preparing',
+        percent: 14,
+        startedAt: jobStartTime,
+        updatedAt: new Date(),
+        message: 'Preparando mídia técnica',
+      });
+      await this.repository.save(job);
+
       logStructured({
         severity: 'INFO',
         message: 'Iniciando preparação técnica da mídia (MediaPreparationPort)',
@@ -290,6 +355,16 @@ export class ProcessTranscriptionTaskUseCase {
 
       // 8. Chunk media into chronological segments
       const chunkStart = Date.now();
+      job.updateProgress({
+        stage: 'chunking',
+        percent: 18,
+        totalDurationSeconds: preparedMedia.durationSeconds,
+        startedAt: jobStartTime,
+        updatedAt: new Date(),
+        message: 'Segmentando áudio',
+      });
+      await this.repository.save(job);
+
       logStructured({
         severity: 'INFO',
         message: 'Iniciando segmentação da mídia (MediaChunkingPort)',
@@ -313,10 +388,69 @@ export class ProcessTranscriptionTaskUseCase {
 
       // 9. Transcribe chunks sequentially (DO NOT parallelize Gemini)
       const chunkTranscriptionItems: ChunkTranscriptionItem[] = [];
+      const transcribingStartTime = Date.now();
+      const totalChunks = chunkSet.chunks.length;
+      const totalAudioDuration = preparedMedia.durationSeconds;
 
-      for (let i = 0; i < chunkSet.chunks.length; i++) {
+      for (let i = 0; i < totalChunks; i++) {
+        // Cooperative cancellation check between chunks
+        const freshJob = await this.repository.findById(job.id);
+        if (freshJob?.cancellationRequested || freshJob?.status === 'cancelled') {
+          logStructured({
+            severity: 'INFO',
+            message: 'Cancelamento cooperativo acionado durante a transcrição de chunks',
+            transcriptionId: job.id,
+            chunkIndex: i,
+          });
+          job.updateStatus('cancelled');
+          job.updateProgress({
+            stage: 'cancelled',
+            percent: job.progress?.percent ?? 18,
+            currentChunk: i,
+            totalChunks,
+            startedAt: jobStartTime,
+            updatedAt: new Date(),
+            message: 'Cancelado pelo usuário durante transcrição',
+          });
+          await this.repository.save(job);
+          return {
+            success: false,
+            transcriptionId: job.id,
+            status: 'cancelled',
+            idempotent: false,
+            terminal: true,
+            message: 'Processamento cancelado cooperativamente pelo usuário.',
+          };
+        }
+
         const chunk = chunkSet.chunks[i];
         const chunkSttStart = Date.now();
+        const chunkPercent = Math.min(88, Math.round(20 + (i / totalChunks) * 68));
+
+        let estimatedRemainingSeconds: number | null = null;
+        if (i > 0) {
+          const elapsedSecs = (Date.now() - transcribingStartTime) / 1000;
+          const avgPerChunk = elapsedSecs / i;
+          estimatedRemainingSeconds = Math.max(0, Math.round(avgPerChunk * (totalChunks - i)));
+        }
+
+        const processedDuration = chunkSet.chunks
+          .slice(0, i)
+          .reduce((acc, c) => acc + c.durationSeconds, 0);
+
+        job.updateProgress({
+          stage: 'transcribing',
+          percent: chunkPercent,
+          currentChunk: i + 1,
+          totalChunks,
+          processedDurationSeconds: processedDuration,
+          totalDurationSeconds: totalAudioDuration,
+          estimatedRemainingSeconds,
+          startedAt: jobStartTime,
+          updatedAt: new Date(),
+          message: `Transcrevendo trecho ${i + 1} de ${totalChunks}`,
+        });
+        await this.repository.save(job);
 
         logStructured({
           severity: 'INFO',
@@ -324,9 +458,10 @@ export class ProcessTranscriptionTaskUseCase {
           transcriptionId: job.id,
           etapa: 'transcribe',
           chunkIndex: chunk.chunkIndex,
-          totalChunks: chunkSet.chunks.length,
+          totalChunks,
           startOffsetSeconds: chunk.startOffsetSeconds,
           durationSeconds: chunk.durationSeconds,
+          estimatedRemainingSeconds,
         });
 
         const chunkResult = await this.speechToText.transcribe({
@@ -348,12 +483,50 @@ export class ProcessTranscriptionTaskUseCase {
           transcriptionId: job.id,
           etapa: 'transcribe',
           chunkIndex: chunk.chunkIndex,
-          totalChunks: chunkSet.chunks.length,
+          totalChunks,
           latencyMs: Date.now() - chunkSttStart,
         });
       }
 
+      // Check cancellation before recomposition and persistence
+      const preSaveCheck = await this.repository.findById(job.id);
+      if (preSaveCheck?.cancellationRequested || preSaveCheck?.status === 'cancelled') {
+        job.updateStatus('cancelled');
+        job.updateProgress({
+          stage: 'cancelled',
+          percent: 88,
+          currentChunk: totalChunks,
+          totalChunks,
+          startedAt: jobStartTime,
+          updatedAt: new Date(),
+          message: 'Cancelado pelo usuário antes da gravação final',
+        });
+        await this.repository.save(job);
+        return {
+          success: false,
+          transcriptionId: job.id,
+          status: 'cancelled',
+          idempotent: false,
+          terminal: true,
+          message: 'Processamento cancelado pelo usuário.',
+        };
+      }
+
       // 10. Recompose transcription results
+      job.updateProgress({
+        stage: 'consolidating',
+        percent: 92,
+        currentChunk: totalChunks,
+        totalChunks,
+        processedDurationSeconds: totalAudioDuration,
+        totalDurationSeconds: totalAudioDuration,
+        estimatedRemainingSeconds: 0,
+        startedAt: jobStartTime,
+        updatedAt: new Date(),
+        message: 'Consolidando transcrição',
+      });
+      await this.repository.save(job);
+
       let finalResult: TranscriptionResult;
       if (chunkSet.chunks.length === 1) {
         finalResult = chunkTranscriptionItems[0].result;
@@ -362,7 +535,33 @@ export class ProcessTranscriptionTaskUseCase {
       }
 
       // 11. Persist final result and transition status to completed
+      job.updateProgress({
+        stage: 'saving',
+        percent: 97,
+        currentChunk: totalChunks,
+        totalChunks,
+        processedDurationSeconds: totalAudioDuration,
+        totalDurationSeconds: totalAudioDuration,
+        estimatedRemainingSeconds: 0,
+        startedAt: jobStartTime,
+        updatedAt: new Date(),
+        message: 'Salvando resultado',
+      });
+      await this.repository.save(job);
+
       job.attachResult(finalResult);
+      job.updateProgress({
+        stage: 'completed',
+        percent: 100,
+        currentChunk: totalChunks,
+        totalChunks,
+        processedDurationSeconds: totalAudioDuration,
+        totalDurationSeconds: totalAudioDuration,
+        estimatedRemainingSeconds: 0,
+        startedAt: jobStartTime,
+        updatedAt: new Date(),
+        message: 'Concluído',
+      });
       await this.repository.save(job);
 
       logStructured({
@@ -374,6 +573,7 @@ export class ProcessTranscriptionTaskUseCase {
       });
 
       return {
+
         success: true,
         transcriptionId: job.id,
         status: 'completed',

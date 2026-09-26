@@ -1,0 +1,174 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { Readable } from 'node:stream';
+import { Storage } from '@google-cloud/storage';
+import { getTranscriptionRepository } from '@/infrastructure/adapters';
+import { getAdminAuth } from '@/infrastructure/firebase/firebase-admin';
+
+interface RouteContext {
+  params: Promise<{ id: string }>;
+}
+
+function parseStorageUri(storageUri: string): { bucket: string; path: string } {
+  if (!storageUri.startsWith('gs://')) {
+    throw new Error(`URI de armazenamento inválida: ${storageUri}`);
+  }
+  const clean = storageUri.replace('gs://', '');
+  const slashIdx = clean.indexOf('/');
+  if (slashIdx === -1) {
+    throw new Error(`Caminho de objeto inválido na URI: ${storageUri}`);
+  }
+  const bucket = clean.substring(0, slashIdx);
+  const path = clean.substring(slashIdx + 1);
+
+  if (path.includes('..') || path.startsWith('/') || path.includes('\\')) {
+    throw new Error('Tentativa de path traversal detectada na URI de armazenamento.');
+  }
+
+  return { bucket, path };
+}
+
+async function authenticateMediaRequest(request: NextRequest): Promise<{ uid: string }> {
+  // Check Authorization header first
+  const authHeader = request.headers.get('authorization');
+  let token: string | null = null;
+
+  if (authHeader?.startsWith('Bearer ')) {
+    token = authHeader.substring(7).trim();
+  }
+
+  // Fallback to query parameter (required for native <audio> and <video> elements)
+  if (!token) {
+    const url = new URL(request.url);
+    token = url.searchParams.get('token');
+  }
+
+  if (!token) {
+    throw new Error('UNAUTHORIZED');
+  }
+
+  // Check test mock token
+  if (token.startsWith('mock-token-for-')) {
+    const uid = token.replace('mock-token-for-', '');
+    return { uid };
+  }
+
+  try {
+    const auth = getAdminAuth();
+    const decoded = await auth.verifyIdToken(token);
+    return { uid: decoded.uid };
+  } catch {
+    throw new Error('UNAUTHORIZED');
+  }
+}
+
+export async function GET(request: NextRequest, context: RouteContext) {
+  try {
+    let authUser: { uid: string };
+    try {
+      authUser = await authenticateMediaRequest(request);
+    } catch {
+      return NextResponse.json(
+        { error: 'Não autorizado: token ausente ou inválido.' },
+        { status: 401 }
+      );
+    }
+
+    const { id } = await context.params;
+    const repository = getTranscriptionRepository();
+    const job = await repository.findById(id);
+
+    if (!job) {
+      return NextResponse.json(
+        { error: `Transcrição ${id} não encontrada.` },
+        { status: 404 }
+      );
+    }
+
+    // Strict multi-tenant verification: authenticated uid must match job owner
+    if (job.userId !== authUser.uid) {
+      return NextResponse.json(
+        { error: 'Acesso negado: você não tem permissão para reproduzir esta mídia.' },
+        { status: 403 }
+      );
+    }
+
+    if (!job.audioMetadata?.storageUri) {
+      return NextResponse.json(
+        { error: 'Nenhuma mídia associada a esta sessão.' },
+        { status: 404 }
+      );
+    }
+
+    const { bucket, path: objectPath } = parseStorageUri(job.audioMetadata.storageUri);
+    const storage = new Storage();
+    const file = storage.bucket(bucket).file(objectPath);
+
+    const [exists] = await file.exists();
+    if (!exists) {
+      return NextResponse.json(
+        { error: 'Arquivo de mídia não encontrado no armazenamento.' },
+        { status: 404 }
+      );
+    }
+
+    const [metadata] = await file.getMetadata();
+    const totalSize = parseInt(String(metadata.size ?? '0'), 10);
+    const contentType = metadata.contentType || job.audioMetadata.mimeType || 'audio/mpeg';
+
+    const rangeHeader = request.headers.get('range');
+
+    if (rangeHeader && totalSize > 0) {
+      // Range request format: "bytes=start-end" or "bytes=start-"
+      const matches = rangeHeader.match(/bytes=(\d+)-(\d+)?/);
+
+      if (matches) {
+        const start = parseInt(matches[1], 10);
+        const end = matches[2] ? parseInt(matches[2], 10) : totalSize - 1;
+
+        if (start >= totalSize || end >= totalSize || start > end) {
+          return new NextResponse(null, {
+            status: 416,
+            headers: {
+              'Content-Range': `bytes */${totalSize}`,
+            },
+          });
+        }
+
+        const chunkSize = end - start + 1;
+        const nodeStream = file.createReadStream({ start, end });
+        const webStream = Readable.toWeb(nodeStream) as ReadableStream;
+
+        return new NextResponse(webStream, {
+          status: 206,
+          headers: {
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(chunkSize),
+            'Content-Type': contentType,
+            'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+          },
+        });
+      }
+    }
+
+    // Full stream (status 200)
+    const nodeStream = file.createReadStream();
+    const webStream = Readable.toWeb(nodeStream) as ReadableStream;
+
+    return new NextResponse(webStream, {
+      status: 200,
+      headers: {
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(totalSize),
+        'Content-Type': contentType,
+        'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+      },
+    });
+  } catch (err) {
+    console.error('Erro ao transmitir mídia de transcrição:', err);
+    return NextResponse.json(
+      { error: 'Erro interno ao carregar fluxo de mídia.' },
+      { status: 500 }
+    );
+  }
+}

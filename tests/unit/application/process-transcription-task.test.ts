@@ -683,6 +683,29 @@ describe('ProcessTranscriptionTaskUseCase', () => {
       expect(job?.audioMetadata?.durationSeconds).toBe(30);
       expect(job?.audioMetadata?.channels).toBe(1);
       expect(job?.audioMetadata?.sampleRateHertz).toBe(16000);
+
+      // Check progress reached completed with 100%
+      expect(job?.progress?.stage).toBe('completed');
+      expect(job?.progress?.percent).toBe(100);
+      expect(job?.progress?.estimatedRemainingSeconds).toBe(0);
+    });
+
+    it('cancels cooperatively when cancellation is requested before execution', async () => {
+      const initialJob = await repository.findById(testJobId);
+      initialJob!.requestCancellation(false);
+      await repository.save(initialJob!);
+
+      const result = await useCase.execute({
+        transcriptionId: testJobId,
+        userId: ownerUserId,
+        jobType: 'hearing',
+      });
+
+      expect(result.status).toBe('cancelled');
+      const updated = await repository.findById(testJobId);
+      expect(updated?.status).toBe('cancelled');
+      expect(updated?.result).toBeNull();
     });
   });
 });
+

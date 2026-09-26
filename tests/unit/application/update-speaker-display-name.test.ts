@@ -67,11 +67,18 @@ describe('UpdateSpeakerDisplayNameUseCase', () => {
     const updated = await useCase.execute(ownerUserId, 'job-demo-99', {
       speakerId: 'spk-01',
       displayName: 'Participante Alpha',
+      role: 'Advogado(a)',
+      notes: 'OAB/SP 123.456',
     });
 
     expect(updated.result?.speakers[0].displayName).toBe('Participante Alpha');
+    expect(updated.result?.speakers[0].role).toBe('Advogado(a)');
+    expect(updated.result?.speakers[0].notes).toBe('OAB/SP 123.456');
+    expect(updated.result?.speakers[0].manuallyConfirmed).toBe(true);
     expect(updated.result?.segments[0].displayName).toBe('Participante Alpha');
+    expect(updated.result?.segments[0].role).toBe('Advogado(a)');
   });
+
 
   it('should reject modification by another user with ForbiddenError', async () => {
     const job = createSampleJob('job-demo-99', ownerUserId);

@@ -1,0 +1,46 @@
+# Multi-stage build for Next.js Frontend Cloud Run Service
+FROM node:24-bookworm-slim AS builder
+
+WORKDIR /app
+
+# Install all dependencies
+COPY package*.json ./
+RUN npm ci
+
+# Copy configuration and source files
+COPY tsconfig.json next.config.ts ./
+COPY public ./public
+COPY src ./src
+
+# Set build-time env vars so client components bundle the public Firebase config
+ENV NEXT_PUBLIC_FIREBASE_API_KEY=AIzaSyDByjYFwc-qDpUcJq65cym6j-ZcZA8cxQo
+ENV NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=transcritor-adv-paulo.firebaseapp.com
+ENV NEXT_PUBLIC_FIREBASE_PROJECT_ID=transcritor-adv-paulo
+ENV NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=transcritor-adv-paulo.firebasestorage.app
+ENV NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=1053580234978
+ENV NEXT_PUBLIC_FIREBASE_APP_ID=1:1053580234978:web:29575fa47d9d8062d00ebb
+
+# Build Next.js application with standalone output
+RUN npm run build
+
+# Stage 2: Minimal Production Runtime
+FROM node:24-bookworm-slim AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=8080
+ENV HOSTNAME="0.0.0.0"
+
+# Copy standalone build output and static assets
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+
+# Ensure non-root execution
+RUN chown -R node:node /app
+USER node
+
+EXPOSE 8080
+
+CMD ["node", "server.js"]

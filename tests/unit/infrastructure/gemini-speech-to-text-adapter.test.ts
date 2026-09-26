@@ -288,11 +288,13 @@ describe('GeminiSpeechToTextAdapter', () => {
     const result = await adapter.transcribe({ audioBuffer: Buffer.from('test'), mimeType: 'audio/mp3' });
     expect(result.segments).toHaveLength(1);
     const seg = result.segments[0]!;
-    expect(seg.words[0]?.startTime).toBe(3.0);
-    expect(seg.words[0]?.endTime).toBe(3.0); // Sanitizado para não regredir
-    expect(seg.words[1]?.startTime).toBe(3.5);
-    expect(seg.words[1]?.endTime).toBe(4.0);
+    expect(seg.words).toBeDefined();
+    expect(seg.words![0]?.startTime).toBe(3.0);
+    expect(seg.words![0]?.endTime).toBe(3.0); // Sanitizado para não regredir
+    expect(seg.words![1]?.startTime).toBe(3.5);
+    expect(seg.words![1]?.endTime).toBe(4.0);
   });
+
 
   it('E2: should accept overlapping speech between different speakers', async () => {
     const fakeInteraction = {
