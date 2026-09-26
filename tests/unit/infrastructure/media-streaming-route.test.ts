@@ -19,11 +19,48 @@ vi.mock('@/infrastructure/firebase/firebase-admin', () => ({
       }
       throw new Error('Invalid token');
     }),
+    verifySessionCookie: vi.fn(async (cookie: string) => {
+      if (cookie === 'valid-user-1-cookie') {
+        return { uid: 'user-1' };
+      }
+      if (cookie === 'valid-user-2-cookie') {
+        return { uid: 'user-2' };
+      }
+      throw new Error('Invalid session cookie');
+    }),
   }),
 }));
 
-describe('GET /api/transcriptions/[id]/media (Streaming & Range Requests)', () => {
+describe('GET /api/transcriptions/[id]/media (Hardened Streaming & Cookie Authentication)', () => {
   let repository: InMemoryTranscriptionRepository;
+
+  function createTestJob(overrides: Partial<ConstructorParameters<typeof TranscriptionJob>[0]> = {}) {
+    return new TranscriptionJob({
+      id: 'job-user-1',
+      userId: 'user-1',
+      title: 'Mídia Privada',
+      type: 'hearing',
+      status: 'completed',
+      audioMetadata: {
+        fileName: 'audio.flac',
+        durationSeconds: 60,
+        mimeType: 'audio/flac',
+        fileSizeBytes: 1000,
+        storageUri: 'gs://bucket/users/user-1/audio.flac',
+        channels: 1,
+        sampleRateHertz: 16000,
+      },
+      diarizationConfig: {
+        languageCode: 'pt-BR',
+        enableSpeakerDiarization: true,
+        minSpeakers: 1,
+        maxSpeakers: 6,
+      },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...overrides,
+    });
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -33,10 +70,10 @@ describe('GET /api/transcriptions/[id]/media (Streaming & Range Requests)', () =
     const mockFile = {
       exists: vi.fn().mockResolvedValue([true]),
       getMetadata: vi.fn().mockResolvedValue([
-        { size: '1000', contentType: 'video/mp4' },
+        { size: '1000', contentType: 'audio/flac' },
       ]),
       createReadStream: vi.fn().mockImplementation(() => {
-        return Readable.from(Buffer.from('fake-video-chunk-data'));
+        return Readable.from(Buffer.from('fake-audio-chunk-data'));
       }),
     };
 
@@ -51,123 +88,140 @@ describe('GET /api/transcriptions/[id]/media (Streaming & Range Requests)', () =
     });
   });
 
-
-  it('bloqueia requisição sem autenticação com status 401', async () => {
-    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-1/media');
-    const res = await GET(req, { params: Promise.resolve({ id: 'job-1' }) });
+  it('1. bloqueia requisição sem autenticação com status 401', async () => {
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media');
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
     expect(res.status).toBe(401);
   });
 
-  it('bloqueia requisição de usuário que não é proprietário com status 403 (multi-tenant)', async () => {
-    const job = new TranscriptionJob({
-      id: 'job-user-1',
-      userId: 'user-1',
-      title: 'Mídia Privada',
-      type: 'hearing',
-      status: 'completed',
-      audioMetadata: {
-        fileName: 'video.mp4',
-        durationSeconds: 60,
-        mimeType: 'video/mp4',
-        fileSizeBytes: 1000,
-        storageUri: 'gs://bucket/users/user-1/video.mp4',
-        channels: 1,
-        sampleRateHertz: 16000,
-      },
-      diarizationConfig: {
-        languageCode: 'pt-BR',
-        enableSpeakerDiarization: true,
-        minSpeakers: 1,
-        maxSpeakers: 6,
-      },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    await repository.save(job);
+  it('2. query string ?token=... NÃO autentica a requisição (status 401)', async () => {
+    await repository.save(createTestJob());
 
+    // Request with valid token in query param ONLY (no cookie, no Bearer)
     const req = new NextRequest(
-      'http://localhost:3000/api/transcriptions/job-user-1/media?token=valid-user-2-token'
+      'http://localhost:3000/api/transcriptions/job-user-1/media?token=valid-user-1-token'
     );
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
+    expect(res.status).toBe(401);
+  });
+
+  it('3. cookie __session inválido é rejeitado com status 401', async () => {
+    await repository.save(createTestJob());
+
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=invalid-cookie-token',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
+    expect(res.status).toBe(401);
+  });
+
+  it('4. cookie __session válido do proprietário permite acesso 200 completo', async () => {
+    await repository.save(createTestJob());
+
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Length')).toBe('1000');
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+  });
+
+  it('5. bloqueia usuário diferente com status 403 (multi-tenant)', async () => {
+    await repository.save(createTestJob());
+
+    // Attacker authenticated via session cookie of user-2
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=valid-user-2-cookie',
+      },
+    });
     const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
     expect(res.status).toBe(403);
   });
 
-  it('retorna status 206 e Content-Range em Range request com token válido via query param', async () => {
-    const job = new TranscriptionJob({
-      id: 'job-user-1',
-      userId: 'user-1',
-      title: 'Mídia Privada',
-      type: 'hearing',
-      status: 'completed',
-      audioMetadata: {
-        fileName: 'video.mp4',
-        durationSeconds: 60,
-        mimeType: 'video/mp4',
-        fileSizeBytes: 1000,
-        storageUri: 'gs://bucket/users/user-1/video.mp4',
-        channels: 1,
-        sampleRateHertz: 16000,
-      },
-      diarizationConfig: {
-        languageCode: 'pt-BR',
-        enableSpeakerDiarization: true,
-        minSpeakers: 1,
-        maxSpeakers: 6,
-      },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    await repository.save(job);
+  it('6. Range request bytes=0-499 via cookie retorna status 206 com Content-Range correto', async () => {
+    await repository.save(createTestJob());
 
-    const req = new NextRequest(
-      'http://localhost:3000/api/transcriptions/job-user-1/media?token=valid-user-1-token',
-      {
-        headers: {
-          Range: 'bytes=0-499',
-        },
-      }
-    );
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+        Range: 'bytes=0-499',
+      },
+    });
     const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
     expect(res.status).toBe(206);
     expect(res.headers.get('Content-Range')).toBe('bytes 0-499/1000');
     expect(res.headers.get('Accept-Ranges')).toBe('bytes');
     expect(res.headers.get('Content-Length')).toBe('500');
-    expect(res.headers.get('Content-Type')).toBe('video/mp4');
+    expect(res.headers.get('Content-Type')).toBe('audio/flac');
   });
 
-  it('retorna status 200 completo quando não há cabeçalho Range', async () => {
-    const job = new TranscriptionJob({
-      id: 'job-user-1',
-      userId: 'user-1',
-      title: 'Mídia Privada',
-      type: 'hearing',
-      status: 'completed',
-      audioMetadata: {
-        fileName: 'video.mp4',
-        durationSeconds: 60,
-        mimeType: 'video/mp4',
-        fileSizeBytes: 1000,
-        storageUri: 'gs://bucket/users/user-1/video.mp4',
-        channels: 1,
-        sampleRateHertz: 16000,
-      },
-      diarizationConfig: {
-        languageCode: 'pt-BR',
-        enableSpeakerDiarization: true,
-        minSpeakers: 1,
-        maxSpeakers: 6,
-      },
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    await repository.save(job);
+  it('7. seek múltiplo: Range request posterior bytes=500-999 retorna chunk correto com 206', async () => {
+    await repository.save(createTestJob());
 
-    const req = new NextRequest(
-      'http://localhost:3000/api/transcriptions/job-user-1/media?token=valid-user-1-token'
-    );
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+        Range: 'bytes=500-999',
+      },
+    });
     const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Length')).toBe('1000');
-    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.status).toBe(206);
+    expect(res.headers.get('Content-Range')).toBe('bytes 500-999/1000');
+    expect(res.headers.get('Content-Length')).toBe('500');
+  });
+
+  it('8. Range request além do tamanho retorna 416 Range Not Satisfiable', async () => {
+    await repository.save(createTestJob());
+
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+        Range: 'bytes=1500-2000',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
+    expect(res.status).toBe(416);
+    expect(res.headers.get('Content-Range')).toBe('bytes */1000');
+  });
+
+  it('9. retorna status 404 quando a sessão de transcrição não existe', async () => {
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-inexistente/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-inexistente' }) });
+    expect(res.status).toBe(404);
+  });
+
+  it('10. retorna status 404 controlado quando o arquivo de mídia não existe no bucket', async () => {
+    await repository.save(createTestJob());
+
+    const mockMissingFile = {
+      exists: vi.fn().mockResolvedValue([false]),
+    };
+    vi.mocked(Storage).mockImplementation(function () {
+      return {
+        bucket: vi.fn().mockReturnValue({
+          file: vi.fn().mockReturnValue(mockMissingFile),
+        }),
+      } as unknown as Storage;
+    });
+
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-user-1/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toContain('não encontrado no armazenamento');
   });
 });

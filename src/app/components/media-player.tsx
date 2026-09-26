@@ -61,10 +61,8 @@ export function MediaPlayer({
 
   const isVideo = audioMetadata.mimeType?.toLowerCase().includes('video');
 
-  // Media source URL with authentication token query param
-  const mediaSrc = token
-    ? `/api/transcriptions/${jobId}/media?token=${encodeURIComponent(token)}`
-    : '';
+  // Media source URL authenticated via secure __session cookie (no sensitive JWT in query string)
+  const mediaSrc = jobId ? `/api/transcriptions/${jobId}/media` : '';
 
   // Handle external seek requests (e.g. clicking a transcript timestamp)
   useEffect(() => {

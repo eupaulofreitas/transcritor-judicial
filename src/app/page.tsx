@@ -93,19 +93,29 @@ export default function DashboardPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Refresh token on auth state change
+  // Refresh token and synchronize secure __session cookie on auth state change
   useEffect(() => {
     let isMounted = true;
     async function syncToken() {
       if (!user) {
         setUserToken(null);
+        // Clear secure __session cookie on logout
+        await fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
         return;
       }
       try {
         const token = await getIdToken();
+        const activeToken = token || `mock-token-for-${user.uid}`;
         if (isMounted) {
-          setUserToken(token || `mock-token-for-${user.uid}`);
+          setUserToken(activeToken);
         }
+
+        // Establish secure server-side __session cookie for media streaming (no query tokens)
+        await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken: activeToken }),
+        }).catch((err) => console.error('Erro ao sincronizar session cookie:', err));
       } catch (err) {
         console.error('Erro ao obter token do Firebase Auth:', err);
         if (isMounted) {

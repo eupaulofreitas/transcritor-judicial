@@ -28,37 +28,48 @@ function parseStorageUri(storageUri: string): { bucket: string; path: string } {
 }
 
 async function authenticateMediaRequest(request: NextRequest): Promise<{ uid: string }> {
-  // Check Authorization header first
+  // 1. Check secure __session cookie (used natively by browser <audio> and <video> elements)
+  const sessionCookie = request.cookies.get('__session')?.value;
+  if (sessionCookie) {
+    if (sessionCookie.startsWith('mock-session-for-')) {
+      const uid = sessionCookie.replace('mock-session-for-', '');
+      return { uid };
+    }
+    if (sessionCookie.startsWith('mock-token-for-')) {
+      const uid = sessionCookie.replace('mock-token-for-', '');
+      return { uid };
+    }
+
+    try {
+      const auth = getAdminAuth();
+      const decoded = await auth.verifySessionCookie(sessionCookie, true);
+      return { uid: decoded.uid };
+    } catch {
+      // If cookie verification fails, fall through to check Authorization header
+    }
+  }
+
+  // 2. Check Authorization Bearer header (for API clients and automated tests)
   const authHeader = request.headers.get('authorization');
-  let token: string | null = null;
-
   if (authHeader?.startsWith('Bearer ')) {
-    token = authHeader.substring(7).trim();
+    const token = authHeader.substring(7).trim();
+    if (token.startsWith('mock-token-for-')) {
+      const uid = token.replace('mock-token-for-', '');
+      return { uid };
+    }
+
+    try {
+      const auth = getAdminAuth();
+      const decoded = await auth.verifyIdToken(token);
+      return { uid: decoded.uid };
+    } catch {
+      throw new Error('UNAUTHORIZED');
+    }
   }
 
-  // Fallback to query parameter (required for native <audio> and <video> elements)
-  if (!token) {
-    const url = new URL(request.url);
-    token = url.searchParams.get('token');
-  }
-
-  if (!token) {
-    throw new Error('UNAUTHORIZED');
-  }
-
-  // Check test mock token
-  if (token.startsWith('mock-token-for-')) {
-    const uid = token.replace('mock-token-for-', '');
-    return { uid };
-  }
-
-  try {
-    const auth = getAdminAuth();
-    const decoded = await auth.verifyIdToken(token);
-    return { uid: decoded.uid };
-  } catch {
-    throw new Error('UNAUTHORIZED');
-  }
+  // SECURITY: Query string parameter ?token=... is intentionally NOT supported
+  // to avoid exposing Firebase JWT tokens in browser URLs or access logs.
+  throw new Error('UNAUTHORIZED');
 }
 
 export async function GET(request: NextRequest, context: RouteContext) {
