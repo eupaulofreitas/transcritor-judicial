@@ -1,7 +1,7 @@
 # ESTADO DO PROJETO: TRANSCRITOR JUDICIAL
 
 **Data de Atualização:** 27 de Setembro de 2026 UTC  
-**Status do Projeto:** Homologado, Hardened, Player de Vídeo e Áudio Corrigido, Preview de Falantes Implementado, Timestamps em Cópia e Relatórios, Geradores Oficiais DOCX/PDF Ativos, Identificação de Falantes Blindada (Fase 9 Concluída e Validada em Produção)  
+**Status do Projeto:** ✅ MISSÃO CONCLUÍDA — Player Corrigido, Timestamps Clicáveis, Identificação de Falantes Blindada, DOCX/PDF Validados, Segurança Multi-Tenant Confirmada, E2E API Completo (25/25)  
 **Versão / Tag do Frontend:** `2151efc` (container image tag: `2151efc`)  
 **Revisão Ativa do Cloud Run:** `transcritor-frontend-00011-hxq` (100% do tráfego em `southamerica-east1`)  
 
@@ -196,7 +196,52 @@ Executada validação via scripts de integração e Antigravity Browser Subagent
 
 ---
 
-## 8. Procedimentos de Rollback
+## 9. Validação E2E Final — API (27/09/2026)
+
+### 9.1 Escopo da Validação
+O Browser Subagent foi bloqueado por quota individual (~14h). A validação foi concluída via testes de API (Node.js + Firebase Admin SDK + fetch) executados em `27-09-2026T10:19Z`. Script: `tests/e2e_api_validation.ts`.
+
+### 9.2 Resultados — 25/25 PASS
+
+| # | Teste | Resultado |
+|---|-------|-----------|
+| 1 | Criação de usuário E2E temporário | ✅ PASS |
+| 2 | POST /api/auth/session → HTTP 200 | ✅ PASS |
+| 3 | Cookie `__session` emitido (len=924) | ✅ PASS |
+| 4 | GET /api/auth/session → `authenticated=true` | ✅ PASS |
+| 5 | Cross-tenant /media (E2E→real session) → 403 | ✅ PASS |
+| 6 | Cross-tenant /report (E2E→real session) → 403 | ✅ PASS |
+| 7 | Anonymous /media → 401 | ✅ PASS |
+| 8 | Query-token /media?token=X → 401 | ✅ PASS |
+| 9 | Anonymous /report → 401 | ✅ PASS |
+| 10 | Cloud Run origin reachable (non-existent 404) | ✅ PASS |
+| 11 | Falantes — displayName sem spk:N (4/4 speakers) | ✅ PASS |
+| 12 | Roles preservados (Magistrado, Advogado, Servidor) | ✅ PASS |
+| 13 | Notes preservados (Claudio, João Pedro, Luís, Yasmim) | ✅ PASS |
+| 14 | manuallyConfirmed=true (4/4 speakers) | ✅ PASS |
+| 15 | Timestamp formato `00:00:02 – 00:00:12` em segmentos | ✅ PASS |
+| 16 | Sem spk:N em speakerHeader da cópia | ✅ PASS |
+| 17 | Sem spk:N em participants do relatório | ✅ PASS |
+| 18 | 4/4 participantes exibem `"Não identificado"` (sem nome civil) | ✅ PASS |
+| 19 | DOCX → HTTP 200, Content-Type OOXML | ✅ PASS |
+| 20 | DOCX → assinatura PK/ZIP válida (10.860 bytes) | ✅ PASS |
+| 21 | PDF → HTTP 200, Content-Type application/pdf | ✅ PASS |
+| 22 | PDF → cabeçalho `%PDF-` válido (3.879 bytes) | ✅ PASS |
+| 23 | Cleanup sessão de teste do Firestore | ✅ PASS |
+| 24 | Cleanup usuário E2E temporário do Firebase Auth | ✅ PASS |
+| 25 | Usuários legados (browser_e2e_user, e2e_test, test) não existem | ✅ PASS |
+
+### 9.3 Limpeza Final
+- Scripts temporários de diagnóstico (`audit_prod_bundle.mjs`, `diagnose_real_session.mjs`) removidos do disco;
+- Nenhum desses scripts estava rastreado pelo git;
+- `tests/fixtures/test_video.mp4` existe apenas no disco local (git-ignorado via `.gitignore`);
+- `tests/e2e_api_validation.ts` mantido como suite de regressão permanente;
+- Nenhuma senha fixa ou credencial técnica no repositório versionado;
+- Sessão real "Valmor X Marcos" 100% preservada e íntegra.
+
+---
+
+## 10. Procedimentos de Rollback
 
 Em caso de necessidade de reversão operacional imediata para a revisão anterior estável:
 ```bash
@@ -207,4 +252,3 @@ gcloud run services update-traffic transcritor-frontend \
   --project=transcritor-adv-paulo
 ```
 Nenhuma alteração destrutiva em banco de dados ou schemas incompatíveis foi introduzida.
-
