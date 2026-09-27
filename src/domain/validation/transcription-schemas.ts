@@ -24,6 +24,18 @@ export const CreateTranscriptionJobSchema = z.object({
     .max(100, 'A referência identificadora pode ter no máximo 100 caracteres')
     .optional()
     .nullable(),
+  context: z
+    .string()
+    .trim()
+    .max(1000, 'O contexto pode ter no máximo 1000 caracteres')
+    .optional()
+    .nullable(),
+  eventDate: z
+    .string()
+    .trim()
+    .max(50, 'A data do evento pode ter no máximo 50 caracteres')
+    .optional()
+    .nullable(),
   diarizationConfig: DiarizationConfigSchema.optional().default({
     languageCode: 'pt-BR',
     enableSpeakerDiarization: true,
@@ -49,6 +61,18 @@ export const RequestUploadUrlSchema = z.object({
     .string()
     .trim()
     .max(100, 'A referência identificadora pode ter no máximo 100 caracteres')
+    .optional()
+    .nullable(),
+  context: z
+    .string()
+    .trim()
+    .max(1000, 'O contexto pode ter no máximo 1000 caracteres')
+    .optional()
+    .nullable(),
+  eventDate: z
+    .string()
+    .trim()
+    .max(50, 'A data do evento pode ter no máximo 50 caracteres')
     .optional()
     .nullable(),
   originalFileName: z.string().trim().min(1, 'O nome do arquivo é obrigatório').max(255),

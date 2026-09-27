@@ -4,6 +4,27 @@ import { getAdminAuth } from '@/infrastructure/firebase/firebase-admin';
 // 5 days in milliseconds (must be between 5 minutes and 14 days per Firebase rules)
 const SESSION_EXPIRY_MS = 5 * 24 * 60 * 60 * 1000;
 
+export async function GET(request: NextRequest) {
+  try {
+    const sessionCookie = request.cookies.get('__session')?.value;
+    if (!sessionCookie) {
+      return NextResponse.json({ authenticated: false });
+    }
+
+    if (sessionCookie.startsWith('mock-session-for-')) {
+      const uid = sessionCookie.replace('mock-session-for-', '');
+      return NextResponse.json({ authenticated: true, uid });
+    }
+
+    const auth = getAdminAuth();
+    // Verify session cookie validity with revocation check
+    const decoded = await auth.verifySessionCookie(sessionCookie, true);
+    return NextResponse.json({ authenticated: true, uid: decoded.uid });
+  } catch {
+    return NextResponse.json({ authenticated: false });
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     let idToken: string | null = null;
@@ -59,7 +80,10 @@ export async function POST(request: NextRequest) {
     const currentSec = Math.floor(Date.now() / 1000);
     if (typeof authTimeSec === 'number' && currentSec - authTimeSec > 5 * 60) {
       return NextResponse.json(
-        { error: 'Autenticação recente necessária para criar a sessão (auth_time expirado).' },
+        {
+          error: 'Autenticação recente necessária para criar a sessão (auth_time expirado).',
+          code: 'auth_time_expired',
+        },
         { status: 401 }
       );
     }

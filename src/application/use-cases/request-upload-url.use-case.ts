@@ -90,6 +90,8 @@ export class RequestUploadUrlUseCase {
       type: validData.type,
       status: 'uploading',
       caseReference: validData.caseReference ?? null,
+      context: validData.context ?? null,
+      eventDate: validData.eventDate ?? null,
       audioMetadata: {
         fileName: validData.originalFileName,
         durationSeconds: 0,

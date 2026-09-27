@@ -12,6 +12,7 @@ import {
   VideoOff,
   AlertCircle,
   Clock,
+  KeyRound,
 } from 'lucide-react';
 import { AudioMetadata } from '@/domain/entities/transcription-job';
 
@@ -21,6 +22,8 @@ interface MediaPlayerProps {
   token: string | null;
   seekTime?: number | null;
   onTimeUpdate?: (currentTime: number) => void;
+  needsReauth?: boolean;
+  onReauthRequested?: () => void;
 }
 
 export function formatTimeDisplay(sec: number): string {
@@ -37,12 +40,25 @@ export function formatTimeDisplay(sec: number): string {
   return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 }
 
+export function formatTimestampFull(sec: number): string {
+  if (isNaN(sec) || sec < 0) return '00:00:00';
+  const totalSecs = Math.floor(sec);
+  const hours = Math.floor(totalSecs / 3600);
+  const minutes = Math.floor((totalSecs % 3600) / 60);
+  const seconds = totalSecs % 60;
+  return `${hours.toString().padStart(2, '0')}:${minutes
+    .toString()
+    .padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+}
+
 export function MediaPlayer({
   jobId,
   audioMetadata,
   token,
   seekTime,
   onTimeUpdate,
+  needsReauth,
+  onReauthRequested,
 }: MediaPlayerProps) {
   const mediaRef = useRef<HTMLMediaElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +73,7 @@ export function MediaPlayer({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isVideoVisible, setIsVideoVisible] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const [isSessionError, setIsSessionError] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isVideo = audioMetadata.mimeType?.toLowerCase().includes('video');
@@ -72,6 +89,13 @@ export function MediaPlayer({
     }
   }, [seekTime]);
 
+  // Reload media element when jobId changes or re-authentication succeeds
+  useEffect(() => {
+    if (mediaRef.current) {
+      mediaRef.current.load();
+    }
+  }, [jobId, needsReauth]);
+
   const togglePlay = useCallback(() => {
     if (!mediaRef.current) return;
     if (isPlaying) {
@@ -80,10 +104,32 @@ export function MediaPlayer({
     } else {
       mediaRef.current
         .play()
-        .then(() => setIsPlaying(true))
-        .catch((err) => {
+        .then(() => {
+          setIsPlaying(true);
+          setHasError(false);
+          setIsSessionError(false);
+          setErrorMessage(null);
+        })
+        .catch(async (err) => {
           console.error('Falha ao reproduzir mídia:', err);
+          setIsPlaying(false);
+          // Probe session to differentiate session authentication failure from other errors
+          try {
+            const check = await fetch('/api/auth/session', { method: 'GET' });
+            if (check.ok) {
+              const data = await check.json();
+              if (!data.authenticated) {
+                setHasError(true);
+                setIsSessionError(true);
+                setErrorMessage('Para acessar a mídia privada, confirme novamente sua autenticação.');
+                return;
+              }
+            }
+          } catch {
+            // ignore network probe failure
+          }
           setHasError(true);
+          setIsSessionError(false);
           setErrorMessage('Não foi possível iniciar a reprodução. Verifique a conexão.');
         });
     }
@@ -99,17 +145,41 @@ export function MediaPlayer({
   const handleLoadedMetadata = () => {
     if (!mediaRef.current) return;
     const mediaDuration = mediaRef.current.duration;
-    if (mediaDuration && !isNaN(mediaDuration) && mediaDuration > 0) {
+    if (mediaDuration && !isNaN(mediaDuration) && mediaDuration > 0 && isFinite(mediaDuration)) {
       setDuration(mediaDuration);
     }
     setHasError(false);
+    setIsSessionError(false);
     setErrorMessage(null);
   };
 
-  const handleError = () => {
-    setHasError(true);
-    setErrorMessage('Erro ao carregar fluxo de mídia privado.');
+  const handleDurationChange = () => {
+    if (!mediaRef.current) return;
+    const d = mediaRef.current.duration;
+    if (d && !isNaN(d) && d > 0 && isFinite(d)) {
+      setDuration(d);
+    }
+  };
+
+  const handleError = async () => {
     setIsPlaying(false);
+    try {
+      const check = await fetch('/api/auth/session', { method: 'GET' });
+      if (check.ok) {
+        const data = await check.json();
+        if (!data.authenticated) {
+          setHasError(true);
+          setIsSessionError(true);
+          setErrorMessage('Para acessar a mídia privada, confirme novamente sua autenticação.');
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    setHasError(true);
+    setIsSessionError(false);
+    setErrorMessage('Erro ao carregar fluxo de mídia privado.');
   };
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -157,6 +227,7 @@ export function MediaPlayer({
   };
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const isAuthIssue = isSessionError || needsReauth;
 
   return (
     <div
@@ -172,20 +243,21 @@ export function MediaPlayer({
         boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.4)',
       }}
     >
-      {/* Optional Video Display */}
-      {isVideo && isVideoVisible && (
+      {/* Video element - ALWAYS rendered if media is video, keeping element alive when toggling display */}
+      {isVideo ? (
         <div
           style={{
             position: 'relative',
             width: '100%',
-            maxHeight: '340px',
+            maxHeight: isVideoVisible ? '340px' : '0px',
             background: '#000000',
             borderRadius: '8px',
             overflow: 'hidden',
-            display: 'flex',
+            display: isVideoVisible ? 'flex' : 'none',
             justifyContent: 'center',
             alignItems: 'center',
-            marginBottom: '4px',
+            marginBottom: isVideoVisible ? '4px' : '0px',
+            transition: 'max-height 0.2s ease',
           }}
         >
           <video
@@ -195,16 +267,15 @@ export function MediaPlayer({
             src={mediaSrc}
             onTimeUpdate={handleTimeUpdate}
             onLoadedMetadata={handleLoadedMetadata}
+            onDurationChange={handleDurationChange}
             onError={handleError}
             onEnded={() => setIsPlaying(false)}
             playsInline
+            controls={false}
             style={{ width: '100%', maxHeight: '340px', objectFit: 'contain' }}
           />
         </div>
-      )}
-
-      {/* Hidden audio element if not using video preview or if audio-only */}
-      {(!isVideo || !isVideoVisible) && (
+      ) : (
         <audio
           ref={(el) => {
             if (el) mediaRef.current = el;
@@ -212,28 +283,60 @@ export function MediaPlayer({
           src={mediaSrc}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
+          onDurationChange={handleDurationChange}
           onError={handleError}
           onEnded={() => setIsPlaying(false)}
         />
       )}
 
-      {/* Error message */}
-      {hasError && (
+      {/* Differentiated Error / Re-authentication Banner */}
+      {(hasError || isAuthIssue) && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            padding: '8px 12px',
-            borderRadius: '6px',
-            background: 'rgba(239, 68, 68, 0.12)',
-            border: '1px solid rgba(239, 68, 68, 0.25)',
-            color: '#f87171',
-            fontSize: '0.8rem',
+            justifyContent: 'space-between',
+            gap: '10px',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            background: isAuthIssue ? 'rgba(234, 179, 8, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+            border: isAuthIssue ? '1px solid rgba(234, 179, 8, 0.3)' : '1px solid rgba(239, 68, 68, 0.25)',
+            color: isAuthIssue ? '#fde047' : '#f87171',
+            fontSize: '0.82rem',
           }}
         >
-          <AlertCircle size={15} />
-          <span>{errorMessage || 'Erro ao reproduzir arquivo.'}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {isAuthIssue ? <KeyRound size={16} /> : <AlertCircle size={16} />}
+            <span>
+              {isAuthIssue
+                ? 'Para acessar a mídia privada, confirme novamente sua autenticação.'
+                : errorMessage || 'Erro ao carregar fluxo de mídia privado.'}
+            </span>
+          </div>
+
+          {isAuthIssue && onReauthRequested && (
+            <button
+              onClick={onReauthRequested}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '6px 12px',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 8px rgba(99, 102, 241, 0.35)',
+              }}
+            >
+              <KeyRound size={13} />
+              Confirmar Autenticação
+            </button>
+          )}
         </div>
       )}
 
@@ -247,7 +350,7 @@ export function MediaPlayer({
             background: 'rgba(255, 255, 255, 0.1)',
             borderRadius: '999px',
             position: 'relative',
-            cursor: 'pointer',
+            cursor: duration > 0 ? 'pointer' : 'default',
             overflow: 'hidden',
           }}
         >
@@ -315,6 +418,7 @@ export function MediaPlayer({
           </button>
 
           <button
+            id="media-play-pause-btn"
             onClick={togglePlay}
             disabled={!token}
             title={isPlaying ? 'Pausar' : 'Reproduzir'}
@@ -377,19 +481,22 @@ export function MediaPlayer({
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           {isVideo && (
             <button
+              id="media-toggle-video-btn"
               onClick={() => setIsVideoVisible((prev) => !prev)}
               title={isVideoVisible ? 'Ocultar vídeo' : 'Exibir vídeo'}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                background: isVideoVisible ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
+                background: isVideoVisible ? 'rgba(99, 102, 241, 0.25)' : 'rgba(255, 255, 255, 0.06)',
+                border: isVideoVisible ? '1px solid rgba(99, 102, 241, 0.4)' : '1px solid rgba(255, 255, 255, 0.1)',
                 borderRadius: '6px',
-                padding: '4px 10px',
-                fontSize: '0.74rem',
+                padding: '5px 12px',
+                fontSize: '0.76rem',
+                fontWeight: 600,
                 color: isVideoVisible ? '#a5b4fc' : '#cbd5e1',
                 cursor: 'pointer',
+                transition: 'all 0.15s ease',
               }}
             >
               {isVideoVisible ? <VideoOff size={14} /> : <Video size={14} />}

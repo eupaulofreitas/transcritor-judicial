@@ -81,6 +81,8 @@ export interface TranscriptionJobProps {
   type: TranscriptionType;
   status: TranscriptionStatus;
   caseReference?: string | null;
+  context?: string | null;
+  eventDate?: string | null;
   audioMetadata?: AudioMetadata | null;
   diarizationConfig: DiarizationConfig;
   result?: TranscriptionResult | null;
@@ -98,6 +100,8 @@ export class TranscriptionJob {
   public title: string;
   public type: TranscriptionType;
   public caseReference: string | null;
+  public context: string | null;
+  public eventDate: string | null;
   private _status: TranscriptionStatus;
   public audioMetadata: AudioMetadata | null;
   public diarizationConfig: DiarizationConfig;
@@ -118,6 +122,8 @@ export class TranscriptionJob {
     this.title = props.title;
     this.type = props.type;
     this.caseReference = props.caseReference ?? null;
+    this.context = props.context ?? null;
+    this.eventDate = props.eventDate ?? null;
     this._status = props.status;
     this.audioMetadata = props.audioMetadata ?? null;
     this.diarizationConfig = props.diarizationConfig;
@@ -234,6 +240,8 @@ export class TranscriptionJob {
       type: this.type,
       status: this._status,
       caseReference: this.caseReference,
+      context: this.context,
+      eventDate: this.eventDate,
       audioMetadata: this.audioMetadata,
       diarizationConfig: this.diarizationConfig,
       result: this.result,

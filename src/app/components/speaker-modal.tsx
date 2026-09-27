@@ -1,12 +1,25 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Users, Check, AlertCircle } from 'lucide-react';
-import { Speaker } from '@/domain/entities/transcription-job';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
+import {
+  X,
+  Users,
+  Check,
+  AlertCircle,
+  Play,
+  Pause,
+  RotateCw,
+  Video,
+  Volume2,
+} from 'lucide-react';
+import { Speaker, TranscriptSegment, AudioMetadata } from '@/domain/entities/transcription-job';
+import { formatTimestampFull } from './media-player';
 
 interface SpeakerModalProps {
   jobId: string;
   speakers: Speaker[];
+  segments?: TranscriptSegment[];
+  audioMetadata?: AudioMetadata | null;
   token: string | null;
   onClose: () => void;
   onSaved: (updatedSpeakers: Speaker[]) => void;
@@ -24,13 +37,64 @@ const STANDARD_ROLES = [
   'Outro',
 ];
 
+// Helper to determine if a name is just a technical default like spk:0, speaker_0, Falante 1
+function isGenericSpeakerName(name?: string, label?: string, id?: string): boolean {
+  if (!name) return true;
+  const lower = name.toLowerCase().trim();
+  if (label && lower === label.toLowerCase().trim()) return true;
+  if (id && lower === id.toLowerCase().trim()) return true;
+  if (/^spk:\d+$/i.test(lower)) return true;
+  if (/^speaker_\d+$/i.test(lower)) return true;
+  if (/^falante\s*\d+$/i.test(lower)) return true;
+  return false;
+}
+
+// Deterministic ranking for representative speech segments
+export function rankRepresentativeSegments(
+  segments: TranscriptSegment[] = [],
+  speakerId: string
+): TranscriptSegment[] {
+  const matching = segments.filter(
+    (s) => s.speakerId === speakerId || s.technicalLabel === speakerId
+  );
+  if (matching.length === 0) return [];
+
+  const scored = matching.map((seg) => {
+    const dur = seg.endTime - seg.startTime;
+    const wordCount = seg.text.trim().split(/\s+/).filter(Boolean).length;
+    let score = 0;
+    // 1. Prioritize segments without needsReview
+    if (!seg.needsReview) score += 50;
+    // 2. Prioritize duration sufficient for voice recognition (~3 to 15s)
+    if (dur >= 3 && dur <= 15) score += 40;
+    else if (dur >= 2 && dur <= 25) score += 20;
+    // 3. Non-trivial text length
+    if (wordCount >= 4) score += 30;
+    // 4. Confidence
+    if (seg.confidence && seg.confidence >= 0.85) score += 10;
+
+    return { seg, score };
+  });
+
+  // Sort by score descending; tie-breaker: chronological order
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.seg.startTime - b.seg.startTime;
+  });
+
+  return scored.map((s) => s.seg);
+}
+
 export function SpeakerModal({
   jobId,
   speakers,
+  segments = [],
+  audioMetadata,
   token,
   onClose,
   onSaved,
 }: SpeakerModalProps) {
+  // Form state: initial displayName is EMPTY if it's only a technical label
   const [formData, setFormData] = useState<
     Array<{
       speakerId: string;
@@ -43,7 +107,9 @@ export function SpeakerModal({
     speakers.map((s) => ({
       speakerId: s.speakerId,
       technicalLabel: s.technicalLabel || s.speakerId,
-      displayName: s.displayName || '',
+      displayName: isGenericSpeakerName(s.displayName, s.technicalLabel, s.speakerId)
+        ? ''
+        : s.displayName || '',
       role: s.role || '',
       notes: s.notes || '',
     }))
@@ -51,6 +117,93 @@ export function SpeakerModal({
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Contextual Preview Player State (Single reusable player inside the modal)
+  const mediaRef = useRef<HTMLMediaElement | null>(null);
+  const [activeSpeakerId, setActiveSpeakerId] = useState<string | null>(null);
+  const [speakerSegmentIndexes, setSpeakerSegmentIndexes] = useState<Record<string, number>>({});
+  const [isPlayingSnippet, setIsPlayingSnippet] = useState(false);
+
+  const isVideo = audioMetadata?.mimeType?.toLowerCase().includes('video');
+  const mediaSrc = jobId ? `/api/transcriptions/${jobId}/media` : '';
+
+  // Pre-calculate ranked segments for each speaker
+  const rankedSegmentsBySpeaker = useMemo(() => {
+    const map: Record<string, TranscriptSegment[]> = {};
+    for (const spk of speakers) {
+      map[spk.speakerId] = rankRepresentativeSegments(segments, spk.speakerId);
+    }
+    return map;
+  }, [speakers, segments]);
+
+  const activeSpeakerSegments = activeSpeakerId
+    ? rankedSegmentsBySpeaker[activeSpeakerId] || []
+    : [];
+  const currentSegmentIndex = activeSpeakerId ? speakerSegmentIndexes[activeSpeakerId] || 0 : 0;
+  const currentSnippet: TranscriptSegment | null =
+    activeSpeakerSegments.length > 0 ? activeSpeakerSegments[currentSegmentIndex] : null;
+
+  // Auto-pause when snippet endTime is reached
+  const handleTimeUpdate = useCallback(() => {
+    if (!mediaRef.current || !currentSnippet) return;
+    const cur = mediaRef.current.currentTime;
+
+    if (cur >= currentSnippet.endTime) {
+      mediaRef.current.pause();
+      mediaRef.current.currentTime = currentSnippet.startTime;
+      setIsPlayingSnippet(false);
+    }
+  }, [currentSnippet]);
+
+  const playSnippet = useCallback((snippet: TranscriptSegment) => {
+    if (!mediaRef.current) return;
+    mediaRef.current.currentTime = snippet.startTime;
+    mediaRef.current
+      .play()
+      .then(() => {
+        setIsPlayingSnippet(true);
+      })
+      .catch((err) => {
+        console.error('Falha ao reproduzir trecho contextual de falante:', err);
+        setIsPlayingSnippet(false);
+      });
+  }, []);
+
+  const handleSelectSpeakerSnippet = useCallback(
+    (speakerId: string) => {
+      const spkSegments = rankedSegmentsBySpeaker[speakerId] || [];
+      if (spkSegments.length === 0) return;
+
+      if (activeSpeakerId === speakerId && isPlayingSnippet) {
+        // Toggle pause
+        mediaRef.current?.pause();
+        setIsPlayingSnippet(false);
+        return;
+      }
+
+      const idx = speakerSegmentIndexes[speakerId] || 0;
+      const snippet = spkSegments[idx] || spkSegments[0];
+      setActiveSpeakerId(speakerId);
+      playSnippet(snippet);
+    },
+    [activeSpeakerId, isPlayingSnippet, rankedSegmentsBySpeaker, speakerSegmentIndexes, playSnippet]
+  );
+
+  const handleNextSnippet = useCallback(
+    (speakerId: string, e: React.MouseEvent) => {
+      e.stopPropagation();
+      const spkSegments = rankedSegmentsBySpeaker[speakerId] || [];
+      if (spkSegments.length <= 1) return;
+
+      const nextIdx = ((speakerSegmentIndexes[speakerId] || 0) + 1) % spkSegments.length;
+      setSpeakerSegmentIndexes((prev) => ({ ...prev, [speakerId]: nextIdx }));
+
+      const nextSnippet = spkSegments[nextIdx];
+      setActiveSpeakerId(speakerId);
+      playSnippet(nextSnippet);
+    },
+    [rankedSegmentsBySpeaker, speakerSegmentIndexes, playSnippet]
+  );
 
   const handleChange = (
     index: number,
@@ -68,6 +221,11 @@ export function SpeakerModal({
     e.preventDefault();
     setIsSaving(true);
     setError(null);
+
+    // Stop playback if playing
+    if (mediaRef.current) {
+      mediaRef.current.pause();
+    }
 
     try {
       const headers: Record<string, string> = {
@@ -141,8 +299,8 @@ export function SpeakerModal({
           border: '1px solid rgba(255, 255, 255, 0.1)',
           borderRadius: '14px',
           width: '100%',
-          maxWidth: '650px',
-          maxHeight: '90vh',
+          maxWidth: '720px',
+          maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
           boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.6)',
@@ -179,7 +337,7 @@ export function SpeakerModal({
                 Identificar Falantes
               </h2>
               <p style={{ fontSize: '0.75rem', color: '#94a3b8', margin: '2px 0 0' }}>
-                Atribua nomes reais e funções aos participantes identificados na audiência.
+                Ouça trechos reais de cada participante para atribuir nomes civis e funções com 100% de precisão.
               </p>
             </div>
           </div>
@@ -198,8 +356,135 @@ export function SpeakerModal({
           </button>
         </div>
 
+        {/* SINGLE REUSABLE CONTEXTUAL PLAYER BAR */}
+        <div
+          style={{
+            background: 'rgba(30, 41, 59, 0.65)',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            padding: '12px 24px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          {/* Native media element mounted once, invisible or rendering video preview */}
+          {isVideo ? (
+            <div
+              style={{
+                display: isVideo && currentSnippet ? 'flex' : 'none',
+                justifyContent: 'center',
+                maxHeight: '140px',
+                background: '#000000',
+                borderRadius: '6px',
+                overflow: 'hidden',
+                marginBottom: '6px',
+              }}
+            >
+              <video
+                ref={(el) => {
+                  if (el) mediaRef.current = el;
+                }}
+                src={mediaSrc}
+                onTimeUpdate={handleTimeUpdate}
+                playsInline
+                style={{ maxHeight: '140px', width: '100%', objectFit: 'contain' }}
+              />
+            </div>
+          ) : (
+            <audio
+              ref={(el) => {
+                if (el) mediaRef.current = el;
+              }}
+              src={mediaSrc}
+              onTimeUpdate={handleTimeUpdate}
+            />
+          )}
+
+          {currentSnippet ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: '220px' }}>
+                <span
+                  style={{
+                    fontFamily: 'monospace',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    background: 'rgba(99, 102, 241, 0.25)',
+                    color: '#c7d2fe',
+                    padding: '2px 8px',
+                    borderRadius: '4px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  [{formatTimestampFull(currentSnippet.startTime)} –{' '}
+                  {formatTimestampFull(currentSnippet.endTime)}]
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.78rem',
+                    color: '#e2e8f0',
+                    fontStyle: 'italic',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    maxWidth: '360px',
+                  }}
+                  title={currentSnippet.text}
+                >
+                  &ldquo;{currentSnippet.text}&rdquo;
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {activeSpeakerSegments.length > 1 && (
+                  <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                    Trecho {currentSegmentIndex + 1} de {activeSpeakerSegments.length}
+                  </span>
+                )}
+                {isPlayingSnippet && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      fontSize: '0.72rem',
+                      color: '#38bdf8',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '6px',
+                        height: '6px',
+                        borderRadius: '50%',
+                        background: '#38bdf8',
+                        animation: 'pulse 1s infinite',
+                      }}
+                    />
+                    Reproduzindo
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div style={{ fontSize: '0.76rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Volume2 size={14} color="#818cf8" />
+              <span>Clique no botão <strong>&ldquo;Ouvir trecho&rdquo;</strong> de qualquer falante para reproduzir uma amostra de áudio/vídeo.</span>
+            </div>
+          )}
+        </div>
+
         {/* Content Body */}
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+        <form
+          onSubmit={handleSave}
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}
+        >
           <div
             style={{
               padding: '20px 24px',
@@ -228,109 +513,190 @@ export function SpeakerModal({
               </div>
             )}
 
-            {formData.map((item, idx) => (
-              <div
-                key={item.speakerId}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  border: '1px solid rgba(255, 255, 255, 0.06)',
-                  borderRadius: '10px',
-                  padding: '14px 16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span
-                    style={{
-                      fontFamily: 'monospace',
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      background: 'rgba(99, 102, 241, 0.2)',
-                      color: '#a5b4fc',
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                    }}
-                  >
-                    {item.technicalLabel}
-                  </span>
-                  <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                    Falante {idx + 1}
-                  </span>
-                </div>
+            {formData.map((item, idx) => {
+              const spkSegments = rankedSegmentsBySpeaker[item.speakerId] || [];
+              const isSelected = activeSpeakerId === item.speakerId;
+              const hasMultipleSegments = spkSegments.length > 1;
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '10px' }}>
+              return (
+                <div
+                  key={item.speakerId}
+                  style={{
+                    background: isSelected ? 'rgba(99, 102, 241, 0.08)' : 'rgba(255, 255, 255, 0.03)',
+                    border: isSelected
+                      ? '1px solid rgba(99, 102, 241, 0.35)'
+                      : '1px solid rgba(255, 255, 255, 0.06)',
+                    borderRadius: '10px',
+                    padding: '16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                    transition: 'border-color 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span
+                        style={{
+                          fontFamily: 'monospace',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          background: 'rgba(99, 102, 241, 0.2)',
+                          color: '#a5b4fc',
+                          padding: '2px 8px',
+                          borderRadius: '4px',
+                        }}
+                      >
+                        {item.technicalLabel}
+                      </span>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#f1f5f9' }}>
+                        Falante {idx + 1}
+                      </span>
+                    </div>
+
+                    {/* Preview controls */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {spkSegments.length > 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectSpeakerSnippet(item.speakerId)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              background:
+                                isSelected && isPlayingSnippet
+                                  ? 'rgba(239, 68, 68, 0.2)'
+                                  : 'linear-gradient(135deg, #4f46e5, #6366f1)',
+                              border: isSelected && isPlayingSnippet ? '1px solid rgba(239, 68, 68, 0.4)' : 'none',
+                              color: '#ffffff',
+                              borderRadius: '6px',
+                              padding: '5px 12px',
+                              fontSize: '0.74rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
+                            }}
+                          >
+                            {isSelected && isPlayingSnippet ? (
+                              <>
+                                <Pause size={13} /> Pausar Trecho
+                              </>
+                            ) : (
+                              <>
+                                {isVideo ? <Video size={13} /> : <Play size={13} />}
+                                {isVideo ? 'Ver Trecho' : 'Reproduzir Trecho'}
+                              </>
+                            )}
+                          </button>
+
+                          {hasMultipleSegments && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleNextSnippet(item.speakerId, e)}
+                              title="Ouvir outro trecho deste falante"
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                background: 'rgba(255, 255, 255, 0.06)',
+                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                                color: '#cbd5e1',
+                                borderRadius: '6px',
+                                padding: '5px 8px',
+                                fontSize: '0.72rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <RotateCw size={12} />
+                              Outro trecho
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                          Nenhum trecho registrado
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
+                        Nome Completo / Identificação
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex.: Dr. João da Silva"
+                        value={item.displayName}
+                        onChange={(e) => handleChange(idx, 'displayName', e.target.value)}
+                        style={{
+                          width: '100%',
+                          background: 'rgba(0, 0, 0, 0.4)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          borderRadius: '6px',
+                          padding: '8px 10px',
+                          color: '#f8fafc',
+                          fontSize: '0.84rem',
+                          outline: 'none',
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
+                        Função no Processo
+                      </label>
+                      <select
+                        value={STANDARD_ROLES.includes(item.role) ? item.role : item.role ? 'Outro' : ''}
+                        onChange={(e) => handleChange(idx, 'role', e.target.value)}
+                        style={{
+                          width: '100%',
+                          background: '#1e293b',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          borderRadius: '6px',
+                          padding: '8px 10px',
+                          color: '#f8fafc',
+                          fontSize: '0.84rem',
+                          outline: 'none',
+                        }}
+                      >
+                        <option value="">Selecione...</option>
+                        {STANDARD_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
                   <div>
                     <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
-                      Nome Completo / Identificação
+                      Observações / Anotações
                     </label>
                     <input
                       type="text"
-                      placeholder="Ex: Dr. João da Silva"
-                      value={item.displayName}
-                      onChange={(e) => handleChange(idx, 'displayName', e.target.value)}
+                      placeholder="Ex.: OAB/SP 123.456, Réu, Representante do Autor..."
+                      value={item.notes}
+                      onChange={(e) => handleChange(idx, 'notes', e.target.value)}
                       style={{
                         width: '100%',
                         background: 'rgba(0, 0, 0, 0.4)',
                         border: '1px solid rgba(255, 255, 255, 0.12)',
                         borderRadius: '6px',
-                        padding: '8px 10px',
+                        padding: '7px 10px',
                         color: '#f8fafc',
-                        fontSize: '0.84rem',
+                        fontSize: '0.82rem',
+                        outline: 'none',
                       }}
                     />
                   </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
-                      Função no Processo
-                    </label>
-                    <select
-                      value={STANDARD_ROLES.includes(item.role) ? item.role : item.role ? 'Outro' : ''}
-                      onChange={(e) => handleChange(idx, 'role', e.target.value)}
-                      style={{
-                        width: '100%',
-                        background: '#1e293b',
-                        border: '1px solid rgba(255, 255, 255, 0.12)',
-                        borderRadius: '6px',
-                        padding: '8px 10px',
-                        color: '#f8fafc',
-                        fontSize: '0.84rem',
-                      }}
-                    >
-                      <option value="">Selecione uma função...</option>
-                      {STANDARD_ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
-                    Observações / Registro (opcional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: OAB/SP 123.456 ou Testemunha arrolada pelo Autor"
-                    value={item.notes}
-                    onChange={(e) => handleChange(idx, 'notes', e.target.value)}
-                    style={{
-                      width: '100%',
-                      background: 'rgba(0, 0, 0, 0.4)',
-                      border: '1px solid rgba(255, 255, 255, 0.12)',
-                      borderRadius: '6px',
-                      padding: '7px 10px',
-                      color: '#cbd5e1',
-                      fontSize: '0.8rem',
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Footer Actions */}
@@ -338,11 +704,11 @@ export function SpeakerModal({
             style={{
               padding: '16px 24px',
               borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+              background: '#090d16',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'flex-end',
               gap: '12px',
-              background: 'rgba(15, 23, 42, 0.95)',
             }}
           >
             <button
@@ -351,9 +717,9 @@ export function SpeakerModal({
               style={{
                 background: 'transparent',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
+                color: '#cbd5e1',
+                padding: '9px 18px',
                 borderRadius: '8px',
-                padding: '8px 16px',
-                color: '#94a3b8',
                 fontSize: '0.84rem',
                 cursor: 'pointer',
               }}
@@ -368,13 +734,14 @@ export function SpeakerModal({
                 alignItems: 'center',
                 gap: '8px',
                 background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '8px 20px',
                 color: '#ffffff',
+                border: 'none',
+                padding: '9px 20px',
+                borderRadius: '8px',
                 fontSize: '0.84rem',
                 fontWeight: 600,
-                cursor: isSaving ? 'wait' : 'pointer',
+                cursor: isSaving ? 'not-allowed' : 'pointer',
+                boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
               }}
             >
               <Check size={16} />

@@ -36,6 +36,8 @@ export class CreateTranscriptionJobUseCase {
       type: validData.type,
       status: 'pending',
       caseReference: validData.caseReference ?? null,
+      context: validData.context ?? null,
+      eventDate: validData.eventDate ?? null,
       audioMetadata: null,
       diarizationConfig: validData.diarizationConfig,
       result: null,

@@ -21,6 +21,7 @@ import {
   Clock,
   Activity,
   Ban,
+  KeyRound,
 } from 'lucide-react';
 import { TranscriptionJobProps, Speaker } from '@/domain/entities/transcription-job';
 import { TranscriptionType, TranscriptionStatus } from '@/domain/enums/transcription-enums';
@@ -30,6 +31,10 @@ import { MediaPlayer, formatTimeDisplay } from '@/app/components/media-player';
 import { SpeakerModal } from '@/app/components/speaker-modal';
 import { TranscriptionReport } from '@/app/components/transcription-report';
 import { DeleteConfirmModal } from '@/app/components/delete-confirm-modal';
+import {
+  buildTranscriptionReportData,
+  formatTranscriptOnlyPlainText,
+} from '@/domain/report/transcription-report.dto';
 
 const STAGE_LABELS: Record<string, string> = {
   queued: 'Na fila',
@@ -64,7 +69,15 @@ const TYPE_LABELS: Record<TranscriptionType, string> = {
 };
 
 export default function DashboardPage() {
-  const { user, loading: authLoading, signOut, getIdToken } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    signOut,
+    getIdToken,
+    needsReauth,
+    reauthenticate,
+    checkOrSyncSession,
+  } = useAuth();
 
   const [jobs, setJobs] = useState<TranscriptionJobProps[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -81,6 +94,10 @@ export default function DashboardPage() {
   // Modals state
   const [isSpeakerModalOpen, setIsSpeakerModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isReauthModalOpen, setIsReauthModalOpen] = useState(false);
+  const [reauthPassword, setReauthPassword] = useState('');
+  const [reauthError, setReauthError] = useState<string | null>(null);
+  const [isReauthenticating, setIsReauthenticating] = useState(false);
 
   // Player seeking state
   const [seekTime, setSeekTime] = useState<number | null>(null);
@@ -89,19 +106,19 @@ export default function DashboardPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newType, setNewType] = useState<TranscriptionType>('general');
   const [newReference, setNewReference] = useState('');
+  const [newContext, setNewContext] = useState('');
+  const [newEventDate, setNewEventDate] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Refresh token and synchronize secure __session cookie on auth state change
+  // Refresh token on auth state change
   useEffect(() => {
     let isMounted = true;
     async function syncToken() {
       if (!user) {
         setUserToken(null);
-        // Clear secure __session cookie on logout
-        await fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
         return;
       }
       try {
@@ -110,13 +127,6 @@ export default function DashboardPage() {
         if (isMounted) {
           setUserToken(activeToken);
         }
-
-        // Establish secure server-side __session cookie for media streaming (no query tokens)
-        await fetch('/api/auth/session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken: activeToken }),
-        }).catch((err) => console.error('Erro ao sincronizar session cookie:', err));
       } catch (err) {
         console.error('Erro ao obter token do Firebase Auth:', err);
         if (isMounted) {
@@ -129,6 +139,27 @@ export default function DashboardPage() {
       isMounted = false;
     };
   }, [user, getIdToken]);
+
+  async function handleReauth(e: React.FormEvent) {
+    e.preventDefault();
+    setReauthError(null);
+    setIsReauthenticating(true);
+    try {
+      const ok = await reauthenticate(reauthPassword);
+      if (ok) {
+        setIsReauthModalOpen(false);
+        setReauthPassword('');
+        // Re-check session status and refresh jobs
+        await checkOrSyncSession();
+      } else {
+        setReauthError('Senha incorreta ou falha na autenticação.');
+      }
+    } catch (err: unknown) {
+      setReauthError(err instanceof Error ? err.message : 'Falha na reautenticação.');
+    } finally {
+      setIsReauthenticating(false);
+    }
+  }
 
   const getAuthHeader = useCallback(async (): Promise<HeadersInit> => {
     const token = await getIdToken();
@@ -278,6 +309,8 @@ export default function DashboardPage() {
             title: newTitle,
             type: newType,
             caseReference: newReference.trim() ? newReference.trim() : null,
+            context: newContext.trim() ? newContext.trim() : null,
+            eventDate: newEventDate.trim() ? newEventDate.trim() : null,
             originalFileName: selectedFile.name,
             mimeType: selectedFile.type || 'audio/mpeg',
             fileSizeBytes: selectedFile.size,
@@ -349,6 +382,8 @@ export default function DashboardPage() {
         setIsModalOpen(false);
         setNewTitle('');
         setNewReference('');
+        setNewContext('');
+        setNewEventDate('');
         setSelectedFile(null);
         setUploadProgress(null);
         return;
@@ -365,6 +400,8 @@ export default function DashboardPage() {
           title: newTitle,
           type: newType,
           caseReference: newReference.trim() ? newReference.trim() : null,
+          context: newContext.trim() ? newContext.trim() : null,
+          eventDate: newEventDate.trim() ? newEventDate.trim() : null,
           diarizationConfig: {
             languageCode: 'pt-BR',
             enableSpeakerDiarization: true,
@@ -386,6 +423,8 @@ export default function DashboardPage() {
       setIsModalOpen(false);
       setNewTitle('');
       setNewReference('');
+      setNewContext('');
+      setNewEventDate('');
       setSelectedFile(null);
     } catch (err: unknown) {
       console.error(err);
@@ -464,8 +503,10 @@ export default function DashboardPage() {
   }
 
   function handleCopyTranscript() {
-    if (selectedJob?.result?.fullText) {
-      navigator.clipboard.writeText(selectedJob.result.fullText);
+    if (selectedJob) {
+      const report = buildTranscriptionReportData(selectedJob);
+      const text = formatTranscriptOnlyPlainText(report);
+      navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
@@ -597,6 +638,8 @@ export default function DashboardPage() {
               setFormError(null);
               setSelectedFile(null);
               setUploadProgress(null);
+              setNewContext('');
+              setNewEventDate('');
               setIsModalOpen(true);
             }}
             style={{
@@ -1151,6 +1194,8 @@ export default function DashboardPage() {
                 audioMetadata={selectedJob.audioMetadata}
                 token={userToken}
                 seekTime={seekTime}
+                needsReauth={needsReauth}
+                onReauthRequested={() => setIsReauthModalOpen(true)}
               />
             )}
 
@@ -1461,7 +1506,7 @@ export default function DashboardPage() {
             )}
 
             {/* TAB 2: Standardized Report */}
-            {activeTab === 'report' && <TranscriptionReport job={selectedJob} />}
+            {activeTab === 'report' && <TranscriptionReport job={selectedJob} token={userToken} />}
 
             {/* TAB 3: Summary */}
             {activeTab === 'summary' && (
@@ -1640,6 +1685,8 @@ export default function DashboardPage() {
         <SpeakerModal
           jobId={selectedJob.id}
           speakers={selectedJob.result.speakers}
+          segments={selectedJob.result.segments}
+          audioMetadata={selectedJob.audioMetadata}
           token={userToken}
           onClose={() => setIsSpeakerModalOpen(false)}
           onSaved={(updated) => {
@@ -1658,6 +1705,160 @@ export default function DashboardPage() {
           sessionTitle={selectedJob.title}
           status={selectedJob.status}
         />
+      )}
+
+      {/* Modal: Re-authentication for Secure Media Stream */}
+      {isReauthModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            className="glass-panel animate-fade-in"
+            style={{
+              width: '100%',
+              maxWidth: '440px',
+              padding: '24px',
+              backgroundColor: '#0d1322',
+              border: '1px solid rgba(99, 102, 241, 0.3)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+              <div
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '8px',
+                  background: 'rgba(99, 102, 241, 0.15)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <KeyRound size={20} color="#a5b4fc" />
+              </div>
+              <div>
+                <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#f8fafc' }}>
+                  Confirmar Autenticação
+                </h3>
+                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                  Acesso seguro ao fluxo de mídia privada
+                </span>
+              </div>
+            </div>
+
+            <p style={{ fontSize: '0.84rem', color: '#cbd5e1', margin: '14px 0', lineHeight: 1.5 }}>
+              Para acessar o arquivo de mídia confidencial neste dispositivo, confirme sua senha. Isto
+              revalida sua sessão no servidor.
+            </p>
+
+            {reauthError && (
+              <div
+                style={{
+                  background: 'rgba(239, 68, 68, 0.15)',
+                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  color: '#fca5a5',
+                  fontSize: '0.82rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginBottom: '14px',
+                }}
+              >
+                <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                <span>{reauthError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleReauth} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: '#e2e8f0',
+                    marginBottom: '6px',
+                  }}
+                >
+                  Sua Senha Atual
+                </label>
+                <input
+                  id="reauth-password-input"
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={reauthPassword}
+                  onChange={(e) => setReauthPassword(e.target.value)}
+                  disabled={isReauthenticating}
+                  autoFocus
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    background: 'rgba(0, 0, 0, 0.4)',
+                    border: '1px solid var(--border-subtle)',
+                    color: '#ffffff',
+                    fontSize: '0.88rem',
+                    outline: 'none',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsReauthModalOpen(false);
+                    setReauthPassword('');
+                    setReauthError(null);
+                  }}
+                  disabled={isReauthenticating}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '8px',
+                    background: 'transparent',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                    fontWeight: 500,
+                    fontSize: '0.84rem',
+                    cursor: isReauthenticating ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  id="btn-confirm-reauth"
+                  type="submit"
+                  disabled={isReauthenticating}
+                  style={{
+                    padding: '8px 18px',
+                    borderRadius: '8px',
+                    background: 'var(--accent-primary)',
+                    border: 'none',
+                    color: '#ffffff',
+                    fontWeight: 600,
+                    fontSize: '0.84rem',
+                    cursor: isReauthenticating ? 'not-allowed' : 'pointer',
+                    opacity: isReauthenticating ? 0.7 : 1,
+                  }}
+                >
+                  {isReauthenticating ? 'Confirmando...' : 'Confirmar e Acessar Mídia'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Modal: New Transcription Session */}
@@ -1805,6 +2006,68 @@ export default function DashboardPage() {
                     color: '#ffffff',
                     fontSize: '0.88rem',
                     outline: 'none',
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: '#e2e8f0',
+                    marginBottom: '6px',
+                  }}
+                >
+                  Data da Audiência ou Evento (Opcional)
+                </label>
+                <input
+                  id="input-event-date"
+                  type="date"
+                  value={newEventDate}
+                  onChange={(e) => setNewEventDate(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    background: '#151d30',
+                    border: '1px solid var(--border-subtle)',
+                    color: '#ffffff',
+                    fontSize: '0.88rem',
+                    outline: 'none',
+                  }}
+                />
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    color: '#e2e8f0',
+                    marginBottom: '6px',
+                  }}
+                >
+                  Contexto ou Observações Iniciais (Opcional)
+                </label>
+                <textarea
+                  id="input-context"
+                  rows={2}
+                  placeholder="Ex: Audiência de instrução perante a 2ª Vara Cível. Ação de cobrança..."
+                  value={newContext}
+                  onChange={(e) => setNewContext(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    background: 'rgba(0, 0, 0, 0.4)',
+                    border: '1px solid var(--border-subtle)',
+                    color: '#ffffff',
+                    fontSize: '0.88rem',
+                    outline: 'none',
+                    resize: 'vertical',
                   }}
                 />
               </div>

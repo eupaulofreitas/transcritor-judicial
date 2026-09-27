@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Copy,
   Printer,
@@ -9,103 +9,106 @@ import {
   ChevronRight,
   ShieldCheck,
   AlertTriangle,
+  FileText,
+  Download,
+  AlertCircle,
 } from 'lucide-react';
 import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
-import { formatTimeDisplay } from './media-player';
+import {
+  buildTranscriptionReportData,
+  formatReportPlainText,
+  formatTranscriptOnlyPlainText,
+  buildReportFileName,
+} from '@/domain/report/transcription-report.dto';
 
 interface TranscriptionReportProps {
   job: TranscriptionJobProps;
+  token?: string | null;
 }
 
-const TYPE_TRANSLATIONS: Record<string, string> = {
-  hearing: 'Audiência',
-  deposition: 'Depoimento',
-  meeting: 'Reunião',
-  interview: 'Entrevista',
-  general: 'Geral',
-};
-
-export function TranscriptionReport({ job }: TranscriptionReportProps) {
-  const [copied, setCopied] = useState(false);
+export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
+  const [copiedTranscript, setCopiedTranscript] = useState(false);
+  const [copiedFullReport, setCopiedFullReport] = useState(false);
+  const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [technicalOpen, setTechnicalOpen] = useState(false);
 
-  const durationSecs = job.audioMetadata?.durationSeconds ?? 0;
-  const durationFormatted = formatTimeDisplay(durationSecs);
-  const typeDisplay = TYPE_TRANSLATIONS[job.type] || job.type;
-  const createdDate = new Date(job.createdAt).toLocaleString('pt-BR');
-  const updatedDate = new Date(job.updatedAt).toLocaleString('pt-BR');
+  // Single canonical report model for UI, export, and clipboard
+  const reportData = useMemo(() => buildTranscriptionReportData(job), [job]);
 
-  const segments = job.result?.segments || [];
-  const speakers = job.result?.speakers || [];
-
-  const needsReviewSegments = segments.filter((s) => s.needsReview || (s.confidence && s.confidence < 0.85));
-
-  // Build full plain text report for clipboard copying
-  const generatePlainTextReport = (): string => {
-    let out = '';
-    out += '==================================================\n';
-    out += 'TRANSCRITOR JUDICIAL\n';
-    out += 'RELATÓRIO DE TRANSCRIÇÃO\n';
-    out += '==================================================\n\n';
-
-    out += 'B. DADOS DA SESSÃO\n';
-    out += `Título: ${job.title}\n`;
-    out += `Tipo: ${typeDisplay}\n`;
-    out += `Referência do Processo: ${job.caseReference || 'Não informada'}\n`;
-    out += `Arquivo Original: ${job.audioMetadata?.fileName || 'N/A'}\n`;
-    out += `Data de Envio: ${createdDate}\n`;
-    out += `Data de Conclusão: ${updatedDate}\n`;
-    out += `Duração: ${durationFormatted}\n`;
-    out += `Idioma: ${job.diarizationConfig.languageCode || 'pt-BR'}\n`;
-    out += `Status da Revisão: ${job.status === 'completed' ? 'Concluída' : job.status}\n\n`;
-
-    out += 'C. PARTICIPANTES\n';
-    out += '--------------------------------------------------\n';
-    speakers.forEach((s) => {
-      const confirmed = s.manuallyConfirmed ? 'Sim' : 'Não';
-      out += `Falante Técnico: ${s.technicalLabel} | Nome: ${s.displayName || 'Não identificado'} | Função: ${s.role || 'Não informada'} | Confirmado: ${confirmed}\n`;
-    });
-    out += '\n';
-
-    out += 'D. TRANSCRIÇÃO CRONOLÓGICA\n';
-    out += '--------------------------------------------------\n';
-    segments.forEach((seg) => {
-      const speakerName = seg.displayName || seg.technicalLabel;
-      const roleStr = seg.role ? ` — ${seg.role}` : '';
-      out += `[${speakerName}${roleStr}] [${formatTimeDisplay(seg.startTime)}]\n`;
-      out += `${seg.text}\n\n`;
-    });
-
-    if (needsReviewSegments.length > 0) {
-      out += 'E. TRECHOS PARA REVISÃO\n';
-      out += '--------------------------------------------------\n';
-      needsReviewSegments.forEach((nr) => {
-        out += `[${formatTimeDisplay(nr.startTime)} - ${formatTimeDisplay(nr.endTime)}] ${nr.displayName}: "${nr.text}"\n`;
-      });
-      out += '\n';
-    }
-
-    out += 'F. OBSERVAÇÃO OBRIGATÓRIA\n';
-    out += '--------------------------------------------------\n';
-    out +=
-      'A transcrição foi produzida automaticamente e pode exigir conferência humana, especialmente em trechos ambíguos, nomes próprios, números, horários e valores.\n\n';
-
-    out += 'G. METADADOS TÉCNICOS\n';
-    out += '--------------------------------------------------\n';
-    out += `ID da Sessão: ${job.id}\n`;
-    out += `Tamanho do Arquivo: ${job.audioMetadata?.fileSizeBytes || 0} bytes\n`;
-    out += `Taxa de Amostragem: ${job.audioMetadata?.sampleRateHertz || 16000} Hz\n`;
-    out += `Canais de Áudio: ${job.audioMetadata?.channels || 1}\n`;
-    out += `Tipo MIME: ${job.audioMetadata?.mimeType || 'N/A'}\n`;
-
-    return out;
+  const handleCopyTranscript = () => {
+    const text = formatTranscriptOnlyPlainText(reportData);
+    navigator.clipboard.writeText(text);
+    setCopiedTranscript(true);
+    setTimeout(() => setCopiedTranscript(false), 2500);
   };
 
-  const handleCopy = () => {
-    const text = generatePlainTextReport();
+  const handleCopyFullReport = () => {
+    const text = formatReportPlainText(reportData);
     navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    setCopiedFullReport(true);
+    setTimeout(() => setCopiedFullReport(false), 2500);
+  };
+
+  const handleDownloadDocx = async () => {
+    setIsDownloadingDocx(true);
+    setDownloadError(null);
+    try {
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(`/api/transcriptions/${job.id}/report?format=docx`, { headers });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Erro ao gerar arquivo DOCX.');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = buildReportFileName(job, 'docx');
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      console.error('Falha ao baixar DOCX:', err);
+      setDownloadError(err instanceof Error ? err.message : 'Erro ao baixar DOCX.');
+    } finally {
+      setIsDownloadingDocx(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    setIsDownloadingPdf(true);
+    setDownloadError(null);
+    try {
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(`/api/transcriptions/${job.id}/report?format=pdf`, { headers });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Erro ao gerar arquivo PDF.');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = buildReportFileName(job, 'pdf');
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      console.error('Falha ao baixar PDF:', err);
+      setDownloadError(err instanceof Error ? err.message : 'Erro ao baixar PDF.');
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   const handlePrint = () => {
@@ -140,36 +143,116 @@ export function TranscriptionReport({ job }: TranscriptionReportProps) {
       >
         <div>
           <div style={{ fontSize: '0.72rem', letterSpacing: '0.08em', color: '#818cf8', fontWeight: 700 }}>
-            TRANSCRITOR JUDICIAL
+            {reportData.title}
           </div>
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '2px 0 0', color: '#f8fafc' }}>
-            RELATÓRIO DE TRANSCRIÇÃO
+            {reportData.subtitle}
           </h2>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
+        {/* Action Buttons */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+          {/* Download DOCX */}
           <button
-            onClick={handleCopy}
+            id="btn-download-docx"
+            onClick={handleDownloadDocx}
+            disabled={isDownloadingDocx}
+            title="Baixar Relatório em formato Word (.docx editável)"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              background: copied ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
+              background: 'rgba(59, 130, 246, 0.15)',
+              border: '1px solid rgba(59, 130, 246, 0.35)',
               borderRadius: '6px',
-              padding: '6px 12px',
-              color: copied ? '#4ade80' : '#f8fafc',
+              padding: '7px 12px',
+              color: '#93c5fd',
               fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: isDownloadingDocx ? 'not-allowed' : 'pointer',
+              transition: 'background 0.15s ease',
+            }}
+          >
+            <FileText size={15} />
+            <span>{isDownloadingDocx ? 'Gerando DOCX...' : 'Baixar DOCX'}</span>
+          </button>
+
+          {/* Download PDF */}
+          <button
+            id="btn-download-pdf"
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
+            title="Baixar Relatório Oficial em PDF"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              background: 'rgba(239, 68, 68, 0.15)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              borderRadius: '6px',
+              padding: '7px 12px',
+              color: '#fca5a5',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: isDownloadingPdf ? 'not-allowed' : 'pointer',
+              transition: 'background 0.15s ease',
+            }}
+          >
+            <Download size={15} />
+            <span>{isDownloadingPdf ? 'Gerando PDF...' : 'Baixar PDF'}</span>
+          </button>
+
+          {/* Copy Transcript (with timestamps) */}
+          <button
+            id="btn-copy-transcript"
+            onClick={handleCopyTranscript}
+            title="Copiar transcrição com falantes e timestamps cronológicos"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              background: copiedTranscript ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+              border: copiedTranscript ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(255, 255, 255, 0.12)',
+              borderRadius: '6px',
+              padding: '7px 12px',
+              color: copiedTranscript ? '#4ade80' : '#f8fafc',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {copiedTranscript ? <Check size={15} /> : <Copy size={15} />}
+            <span>{copiedTranscript ? 'Copiado!' : 'Copiar Transcrição'}</span>
+          </button>
+
+          {/* Copy Full Report */}
+          <button
+            id="btn-copy-full-report"
+            onClick={handleCopyFullReport}
+            title="Copiar relatório completo com metadados e observações legais"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              background: copiedFullReport ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              borderRadius: '6px',
+              padding: '7px 12px',
+              color: copiedFullReport ? '#4ade80' : '#cbd5e1',
+              fontSize: '0.78rem',
               fontWeight: 500,
               cursor: 'pointer',
             }}
           >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            <span>{copied ? 'Copiado!' : 'Copiar Relatório'}</span>
+            {copiedFullReport ? <Check size={14} /> : <Copy size={14} />}
+            <span>{copiedFullReport ? 'Copiado!' : 'Copiar Relatório'}</span>
           </button>
 
+          {/* Print */}
           <button
+            id="btn-print-report"
             onClick={handlePrint}
+            title="Imprimir visualização da página"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -177,23 +260,43 @@ export function TranscriptionReport({ job }: TranscriptionReportProps) {
               background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
               border: 'none',
               borderRadius: '6px',
-              padding: '6px 14px',
+              padding: '7px 14px',
               color: '#ffffff',
               fontSize: '0.8rem',
-              fontWeight: 500,
+              fontWeight: 600,
               cursor: 'pointer',
+              boxShadow: '0 2px 8px rgba(99, 102, 241, 0.3)',
             }}
           >
-            <Printer size={14} />
-            <span>Imprimir / PDF</span>
+            <Printer size={15} />
+            <span>Imprimir</span>
           </button>
         </div>
       </div>
 
-      {/* B. Dados da Sessão */}
+      {downloadError && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            background: 'rgba(239, 68, 68, 0.15)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            color: '#f87171',
+            fontSize: '0.82rem',
+          }}
+        >
+          <AlertCircle size={16} />
+          <span>{downloadError}</span>
+        </div>
+      )}
+
+      {/* A. Dados da Sessão */}
       <section>
         <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
-          B. Dados da Sessão
+          A. Dados da Sessão
         </h3>
         <div
           style={{
@@ -209,47 +312,63 @@ export function TranscriptionReport({ job }: TranscriptionReportProps) {
         >
           <div>
             <span style={{ color: '#64748b' }}>Título: </span>
-            <span style={{ fontWeight: 600 }}>{job.title}</span>
+            <span style={{ fontWeight: 600 }}>{reportData.session.title}</span>
           </div>
           <div>
             <span style={{ color: '#64748b' }}>Tipo de Ato: </span>
-            <span style={{ fontWeight: 600 }}>{typeDisplay}</span>
+            <span style={{ fontWeight: 600 }}>{reportData.session.typeLabel}</span>
           </div>
-          <div>
-            <span style={{ color: '#64748b' }}>Processo / Referência: </span>
-            <span style={{ fontWeight: 600 }}>{job.caseReference || 'Não informada'}</span>
-          </div>
+          {reportData.session.caseReference && (
+            <div>
+              <span style={{ color: '#64748b' }}>Processo / Referência: </span>
+              <span style={{ fontWeight: 600 }}>{reportData.session.caseReference}</span>
+            </div>
+          )}
+          {reportData.session.context && (
+            <div style={{ gridColumn: 'span 2' }}>
+              <span style={{ color: '#64748b' }}>Contexto: </span>
+              <span style={{ color: '#e2e8f0' }}>{reportData.session.context}</span>
+            </div>
+          )}
+          {reportData.session.eventDate && (
+            <div>
+              <span style={{ color: '#64748b' }}>Data da Audiência / Evento: </span>
+              <span style={{ fontWeight: 600 }}>{reportData.session.eventDate}</span>
+            </div>
+          )}
           <div>
             <span style={{ color: '#64748b' }}>Arquivo: </span>
-            <span style={{ fontWeight: 600 }}>{job.audioMetadata?.fileName || 'N/A'}</span>
+            <span style={{ fontWeight: 600 }}>{reportData.session.originalFileName}</span>
           </div>
           <div>
             <span style={{ color: '#64748b' }}>Data de Envio: </span>
-            <span>{createdDate}</span>
+            <span>{reportData.session.createdAtFormatted}</span>
           </div>
-          <div>
-            <span style={{ color: '#64748b' }}>Data de Conclusão: </span>
-            <span>{updatedDate}</span>
-          </div>
+          {reportData.session.completedAtFormatted && (
+            <div>
+              <span style={{ color: '#64748b' }}>Data de Conclusão: </span>
+              <span>{reportData.session.completedAtFormatted}</span>
+            </div>
+          )}
           <div>
             <span style={{ color: '#64748b' }}>Duração Total: </span>
-            <span style={{ fontWeight: 600, color: '#38bdf8' }}>{durationFormatted}</span>
+            <span style={{ fontWeight: 600, color: '#38bdf8' }}>{reportData.session.durationFormatted}</span>
           </div>
           <div>
             <span style={{ color: '#64748b' }}>Idioma: </span>
-            <span>{job.diarizationConfig.languageCode || 'pt-BR'}</span>
+            <span>{reportData.session.languageCode}</span>
           </div>
           <div>
-            <span style={{ color: '#64748b' }}>Status da Revisão: </span>
-            <span style={{ color: '#4ade80', fontWeight: 600 }}>Pronto para conferência</span>
+            <span style={{ color: '#64748b' }}>Status da Sessão: </span>
+            <span style={{ color: '#4ade80', fontWeight: 600 }}>{reportData.session.statusLabel}</span>
           </div>
         </div>
       </section>
 
-      {/* C. Participantes */}
+      {/* B. Participantes Identificados */}
       <section>
         <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
-          C. Participantes
+          B. Participantes Identificados
         </h3>
         <div style={{ overflowX: 'auto', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '8px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', textAlign: 'left' }}>
@@ -258,169 +377,225 @@ export function TranscriptionReport({ job }: TranscriptionReportProps) {
                 <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Falante Técnico</th>
                 <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Nome Identificado</th>
                 <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Função</th>
-                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Confirmado</th>
+                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Observações</th>
+                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Status</th>
               </tr>
             </thead>
             <tbody>
-              {speakers.map((spk, idx) => (
-                <tr
-                  key={spk.speakerId}
-                  style={{
-                    borderBottom: idx < speakers.length - 1 ? '1px solid rgba(255, 255, 255, 0.04)' : 'none',
-                    background: idx % 2 === 0 ? 'transparent' : 'rgba(255, 255, 255, 0.015)',
-                  }}
-                >
-                  <td style={{ padding: '10px 14px', fontFamily: 'monospace', color: '#a5b4fc' }}>{spk.technicalLabel}</td>
-                  <td style={{ padding: '10px 14px', fontWeight: 500 }}>{spk.displayName || 'Não identificado'}</td>
-                  <td style={{ padding: '10px 14px', color: '#cbd5e1' }}>{spk.role || 'Não informada'}</td>
-                  <td style={{ padding: '10px 14px' }}>
-                    {spk.manuallyConfirmed ? (
-                      <span style={{ color: '#4ade80', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <ShieldCheck size={14} /> Sim
-                      </span>
-                    ) : (
-                      <span style={{ color: '#64748b' }}>Automático</span>
-                    )}
+              {reportData.participants.length > 0 ? (
+                reportData.participants.map((spk, idx) => (
+                  <tr
+                    key={spk.speakerId}
+                    style={{
+                      borderBottom: idx < reportData.participants.length - 1 ? '1px solid rgba(255, 255, 255, 0.04)' : 'none',
+                      background: idx % 2 === 0 ? 'transparent' : 'rgba(255, 255, 255, 0.015)',
+                    }}
+                  >
+                    <td style={{ padding: '10px 14px', fontFamily: 'monospace', color: '#a5b4fc' }}>{spk.technicalLabel}</td>
+                    <td style={{ padding: '10px 14px', fontWeight: 600 }}>{spk.displayName}</td>
+                    <td style={{ padding: '10px 14px', color: '#cbd5e1' }}>{spk.role || 'Não informada'}</td>
+                    <td style={{ padding: '10px 14px', color: '#94a3b8' }}>{spk.notes || '—'}</td>
+                    <td style={{ padding: '10px 14px' }}>
+                      {spk.manuallyConfirmed ? (
+                        <span style={{ color: '#4ade80', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <ShieldCheck size={14} /> Confirmado
+                        </span>
+                      ) : (
+                        <span style={{ color: '#64748b' }}>Automático</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} style={{ padding: '12px 14px', color: '#64748b', fontStyle: 'italic' }}>
+                    Nenhum falante registrado.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
       </section>
 
-      {/* D. Transcrição Cronológica */}
+      {/* C. Transcrição Cronológica */}
       <section>
         <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
-          D. Transcrição Cronológica
+          C. Transcrição Cronológica
         </h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {segments.map((seg) => {
-            const speakerName = seg.displayName || seg.technicalLabel;
-            return (
+          {reportData.segments.length > 0 ? (
+            reportData.segments.map((seg) => (
               <div
                 key={seg.id}
                 style={{
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  border: '1px solid rgba(255, 255, 255, 0.05)',
+                  background: seg.needsReview ? 'rgba(245, 158, 11, 0.06)' : 'rgba(255, 255, 255, 0.02)',
+                  border: seg.needsReview
+                    ? '1px solid rgba(245, 158, 11, 0.25)'
+                    : '1px solid rgba(255, 255, 255, 0.06)',
                   borderRadius: '8px',
-                  padding: '12px 16px',
+                  padding: '14px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-                  <span style={{ fontWeight: 600, color: '#38bdf8', fontSize: '0.86rem' }}>
-                    {speakerName}
-                  </span>
-                  {seg.role && (
-                    <span style={{ fontSize: '0.74rem', color: '#94a3b8', background: 'rgba(255,255,255,0.06)', padding: '1px 6px', borderRadius: '4px' }}>
-                      {seg.role}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        background: 'rgba(99, 102, 241, 0.2)',
+                        color: '#a5b4fc',
+                        padding: '2px 8px',
+                        borderRadius: '4px',
+                      }}
+                    >
+                      [{seg.timeRangeFormatted}]
+                    </span>
+                    <span style={{ fontWeight: 600, fontSize: '0.88rem', color: '#f8fafc' }}>
+                      {seg.speakerHeader}
+                    </span>
+                  </div>
+
+                  {seg.needsReview && (
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        background: 'rgba(245, 158, 11, 0.2)',
+                        color: '#f59e0b',
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <AlertTriangle size={12} /> Revisão Sugerida
                     </span>
                   )}
-                  <span style={{ fontFamily: 'monospace', fontSize: '0.76rem', color: '#a5b4fc', marginLeft: 'auto' }}>
-                    [{formatTimeDisplay(seg.startTime)}]
-                  </span>
                 </div>
+
                 <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: '1.6', color: '#e2e8f0', whiteSpace: 'pre-wrap' }}>
                   {seg.text}
                 </p>
               </div>
-            );
-          })}
+            ))
+          ) : (
+            <div style={{ padding: '16px', color: '#64748b', fontStyle: 'italic' }}>
+              Nenhum segmento transcrito disponível.
+            </div>
+          )}
         </div>
       </section>
 
-      {/* E. Trechos para Revisão */}
-      {needsReviewSegments.length > 0 && (
+      {/* D. Trechos para Revisão */}
+      {reportData.reviewItems.length > 0 && (
         <section>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#f59e0b', marginBottom: '10px' }}>
-            <AlertTriangle size={16} />
-            <h3 style={{ fontSize: '0.88rem', fontWeight: 700, margin: 0, textTransform: 'uppercase' }}>
-              E. Trechos Sugeridos para Conferência
-            </h3>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {needsReviewSegments.map((nr) => (
-              <div
-                key={nr.id}
-                style={{
-                  padding: '8px 12px',
-                  background: 'rgba(245, 158, 11, 0.08)',
-                  border: '1px solid rgba(245, 158, 11, 0.2)',
-                  borderRadius: '6px',
-                  fontSize: '0.8rem',
-                }}
-              >
-                <span style={{ fontFamily: 'monospace', color: '#f59e0b', fontWeight: 600 }}>
-                  [{formatTimeDisplay(nr.startTime)} - {formatTimeDisplay(nr.endTime)}]
-                </span>{' '}
-                <span style={{ fontWeight: 600 }}>{nr.displayName}:</span> &ldquo;{nr.text}&rdquo;
+          <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '10px' }}>
+            D. Trechos para Revisão Humana
+          </h3>
+          <div
+            style={{
+              background: 'rgba(245, 158, 11, 0.05)',
+              border: '1px solid rgba(245, 158, 11, 0.2)',
+              borderRadius: '8px',
+              padding: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+            }}
+          >
+            {reportData.reviewItems.map((item, idx) => (
+              <div key={idx} style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                <span style={{ fontFamily: 'monospace', color: '#f59e0b', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  [{item.timeRangeFormatted}]
+                </span>
+                <span style={{ fontWeight: 600, color: '#f8fafc' }}>{item.speakerName}:</span>
+                <span style={{ color: '#cbd5e1', fontStyle: 'italic' }}>&ldquo;{item.text}&rdquo;</span>
               </div>
             ))}
           </div>
         </section>
       )}
 
-      {/* F. Observação Obrigatória */}
+      {/* E. Observação Legal Obrigatória */}
       <section
         style={{
           background: 'rgba(99, 102, 241, 0.08)',
-          borderLeft: '4px solid #6366f1',
+          border: '1px solid rgba(99, 102, 241, 0.25)',
+          borderRadius: '8px',
           padding: '14px 18px',
-          borderRadius: '0 8px 8px 0',
         }}
       >
-        <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#818cf8', textTransform: 'uppercase', marginBottom: '4px' }}>
-          F. Observação Obrigatória
-        </div>
-        <p style={{ margin: 0, fontSize: '0.83rem', lineHeight: '1.5', color: '#cbd5e1' }}>
-          &ldquo;A transcrição foi produzida automaticamente e pode exigir conferência humana, especialmente em trechos ambíguos, nomes próprios, números, horários e valores.&rdquo;
+        <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: '#a5b4fc', textTransform: 'uppercase', margin: '0 0 6px 0' }}>
+          E. Observação Legal Obrigatória
+        </h4>
+        <p style={{ margin: 0, fontSize: '0.82rem', lineHeight: '1.5', color: '#cbd5e1', fontStyle: 'italic' }}>
+          {reportData.mandatoryNotice}
         </p>
       </section>
 
-      {/* G. Metadados Técnicos (Recolhível) */}
-      <section style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '14px' }}>
+      {/* F. Metadados Técnicos (Collapsible) */}
+      <section style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '16px' }}>
         <button
           onClick={() => setTechnicalOpen((prev) => !prev)}
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
             background: 'transparent',
             border: 'none',
             color: '#94a3b8',
             fontSize: '0.82rem',
             fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
             cursor: 'pointer',
             padding: 0,
           }}
         >
-          {technicalOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-          <span>G. Metadados Técnicos e Rastreabilidade</span>
+          {technicalOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          <span>F. Metadados Técnicos (Auditoria e Nuvem)</span>
         </button>
 
         {technicalOpen && (
           <div
             style={{
               marginTop: '12px',
-              padding: '12px 16px',
-              background: 'rgba(0, 0, 0, 0.3)',
-              borderRadius: '8px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gap: '10px',
+              background: 'rgba(0, 0, 0, 0.25)',
+              padding: '12px 14px',
+              borderRadius: '6px',
               fontSize: '0.78rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
               fontFamily: 'monospace',
               color: '#94a3b8',
             }}
           >
-            <div>Identificador Único (ID): <span style={{ color: '#f8fafc' }}>{job.id}</span></div>
-            <div>Proprietário (UID): <span style={{ color: '#f8fafc' }}>{job.userId}</span></div>
-            <div>Armazenamento Seguro: <span style={{ color: '#38bdf8' }}>{job.audioMetadata?.storageUri || 'N/A'}</span></div>
-            <div>Taxa de Amostragem: {job.audioMetadata?.sampleRateHertz || 16000} Hz</div>
-            <div>Canais de Áudio: {job.audioMetadata?.channels || 1} canal (Mono otimizado)</div>
-            <div>Formato MIME: {job.audioMetadata?.mimeType || 'N/A'}</div>
-            <div>Tamanho de Arquivo: {job.audioMetadata?.fileSizeBytes || 0} bytes</div>
-            <div>Total de Segmentos: {segments.length} blocos sincronizados</div>
+            <div>
+              <span>ID: </span>
+              <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.id}</span>
+            </div>
+            <div>
+              <span>Tamanho: </span>
+              <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.fileSizeFormatted}</span>
+            </div>
+            <div>
+              <span>MIME: </span>
+              <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.mimeType}</span>
+            </div>
+            {reportData.technicalMetadata.sampleRateHertz && (
+              <div>
+                <span>Amostragem: </span>
+                <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.sampleRateHertz} Hz</span>
+              </div>
+            )}
+            <div style={{ gridColumn: 'span 2' }}>
+              <span>Storage URI: </span>
+              <span style={{ color: '#38bdf8' }}>{reportData.technicalMetadata.storageUri}</span>
+            </div>
           </div>
         )}
       </section>
