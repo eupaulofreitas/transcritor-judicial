@@ -1,9 +1,9 @@
 # ESTADO DO PROJETO: TRANSCRITOR JUDICIAL
 
-**Data de Atualização:** 26 de Setembro de 2026 (27 de Setembro de 2026 UTC)  
-**Status do Projeto:** Homologado, Hardened, Player de Vídeo e Áudio Corrigido, Preview de Falantes Implementado, Timestamps em Cópia e Relatórios, Geradores Oficiais DOCX/PDF Ativos e Validados em Produção  
-**Versão / Tag do Frontend:** `830df0f` (container image tag: `830df0f`)  
-**Revisão Ativa do Cloud Run:** `transcritor-frontend-00009-gxm` (100% do tráfego em `southamerica-east1`)  
+**Data de Atualização:** 27 de Setembro de 2026 UTC  
+**Status do Projeto:** Homologado, Hardened, Player de Vídeo e Áudio Corrigido, Preview de Falantes Implementado, Timestamps em Cópia e Relatórios, Geradores Oficiais DOCX/PDF Ativos, Identificação de Falantes Blindada (Fase 9 Concluída e Validada em Produção)  
+**Versão / Tag do Frontend:** `2151efc` (container image tag: `2151efc`)  
+**Revisão Ativa do Cloud Run:** `transcritor-frontend-00011-hxq` (100% do tráfego em `southamerica-east1`)  
 
 ---
 
@@ -18,7 +18,7 @@
 | **URL Direta do Serviço Cloud Run** | `https://transcritor-frontend-1053580234978.southamerica-east1.run.app` |
 | **Ambiente de Hospedagem** | Firebase Hosting (Rewrite CDN) integrado ao Cloud Run Service (`transcritor-frontend`) |
 | **Repositório Git** | `C:\Users\Paulo Freitas\Documents\Antigravity\Transcritor` (`origin/main`) |
-| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00009-gxm` |
+| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00011-hxq` |
 | **Job Cloud Run Ativo** | `transcription-job` (digest `sha256:654f00e9f092220e538835a23a01f90c6fdd0b5faf977ba49a3f05742a7474a8`) |
 
 ---
@@ -171,14 +171,40 @@ Executada validação via scripts de integração e Antigravity Browser Subagent
 
 ---
 
-## 7. Procedimentos de Rollback
+## 7. Fase 9 — Resolução Definitiva da Identificação de Falantes e Preservação de Dados
+
+### 7.1 Diagnóstico e Causa Raiz da Aparição de `spk:N` como Nome Identificado
+1. **Schema de Validação Rígido:** `UpdateSpeakerSchema` (`src/domain/validation/transcription-schemas.ts`) exigia `displayName: z.string().trim().min(1)`. Quando o usuário tentava salvar apenas a função processual ou notas deixando o nome em branco, a requisição era rejeitada caso não houvesse preenchimento de nome;
+2. **Fallback Indevido no Frontend Modal:** Em `src/app/components/speaker-modal.tsx`, o salvamento aplicava `displayName: item.displayName.trim() || item.technicalLabel`. Como o usuário deixava o campo Nome em branco, o frontend enviava a etiqueta técnica (`spk:0`, `spk:1`, ...) como se fosse o nome civil;
+3. **Bloqueio no Domínio:** Em `src/domain/entities/transcription-job.ts`, o método `updateSpeaker` fazia `if (!trimmed) return;`, ignorando atualizações de papel e observações caso o nome civil não fosse preenchido;
+4. **Fallback do Relatório e UI:**
+   - Em `src/domain/report/transcription-report.dto.ts`, a função `resolveSpeakerDisplayName` retrocedia para `technicalLabel` (`spk:N`) em vez de manter a distinção e emitir `"Não identificado"`;
+   - Na barra de falantes de `src/app/page.tsx`, o template renderizava `{s.displayName || s.speakerId}`, exibindo o identificador técnico caso `displayName` não existisse.
+
+### 7.2 Princípios e Regras Rigorosamente Aplicadas
+- **Isolamento de Identidade Civil:** O `speakerId` / `technicalLabel` nunca é utilizado como Nome Identificado;
+- **Estado Indefinido Claro:** Se `displayName` estiver em branco ou contiver rótulo técnico genérico:
+  - No relatório (tela, DOCX e PDF): exibe expressamente **"Não identificado"** (em formatação suave/itálica);
+  - Na edição inline (modal): o campo Nome permanece **vazio** com placeholder (*"Ex.: Dr. João da Silva"*);
+  - O rótulo `spk:N` permanece estritamente confinado ao badge técnico;
+- **Preservação de Dados Existentes:**
+  - As funções processuais selecionadas manualmente (`role`) são salvas de forma autônoma;
+  - As anotações inseridas pelo usuário no campo "Observações / Registro" (`notes`) são preservadas de modo 100% literal, sem mover, reinterpretar ou inferir identidade civil automaticamente;
+- **Sanitização no Firestore:** O documento real da audiência (`d053daa6-73e6-47e5-b92f-35561da72553`) foi sanitizado:
+  - Os valores espúrios `spk:0`, `spk:1`, `spk:2`, `spk:3` gravados indevidamente em `displayName` foram removidos (`undefined`);
+  - As funções (`Magistrado(a)`, `Advogado(a)`, `Servidor(a)`) e observações (`Claudio`, `João Pedro`, `Luís Cremonez`, `Yasmim`) foram 100% preservadas e conferidas.
+
+---
+
+## 8. Procedimentos de Rollback
 
 Em caso de necessidade de reversão operacional imediata para a revisão anterior estável:
 ```bash
-# Reverter o tráfego do Cloud Run para a revisão 00007-h72
+# Reverter o tráfego do Cloud Run para a revisão 00009-gxm
 gcloud run services update-traffic transcritor-frontend \
-  --to-revisions=transcritor-frontend-00007-h72=100 \
+  --to-revisions=transcritor-frontend-00009-gxm=100 \
   --region=southamerica-east1 \
   --project=transcritor-adv-paulo
 ```
 Nenhuma alteração destrutiva em banco de dados ou schemas incompatíveis foi introduzida.
+
