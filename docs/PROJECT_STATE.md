@@ -1,9 +1,9 @@
 # ESTADO DO PROJETO: TRANSCRITOR JUDICIAL
 
-**Data de Atualização:** 26 de Setembro de 2026  
-**Status do Projeto:** Homologado, Hardened (Logout Local de Dispositivo Único Ativo) e Validado em Produção  
-**Versão / Tag do Frontend:** `7189c95` (container tag: `4183af2`)  
-**Revisão Ativa do Cloud Run:** `transcritor-frontend-00007-h72` (digest: `sha256:3a524d87322a86834b8b86a12bf4ebd7b015db2d0e3b31d667a9460b3ef44172`)  
+**Data de Atualização:** 26 de Setembro de 2026 (27 de Setembro de 2026 UTC)  
+**Status do Projeto:** Homologado, Hardened, Player de Vídeo e Áudio Corrigido, Preview de Falantes Implementado, Timestamps em Cópia e Relatórios, Geradores Oficiais DOCX/PDF Ativos e Validados em Produção  
+**Versão / Tag do Frontend:** `830df0f` (container image tag: `830df0f`)  
+**Revisão Ativa do Cloud Run:** `transcritor-frontend-00009-gxm` (100% do tráfego em `southamerica-east1`)  
 
 ---
 
@@ -18,206 +18,167 @@
 | **URL Direta do Serviço Cloud Run** | `https://transcritor-frontend-1053580234978.southamerica-east1.run.app` |
 | **Ambiente de Hospedagem** | Firebase Hosting (Rewrite CDN) integrado ao Cloud Run Service (`transcritor-frontend`) |
 | **Repositório Git** | `C:\Users\Paulo Freitas\Documents\Antigravity\Transcritor` (`origin/main`) |
-| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00007-h72` |
+| **Revisão Ativa Cloud Run Frontend** | `transcritor-frontend-00009-gxm` |
 | **Job Cloud Run Ativo** | `transcription-job` (digest `sha256:654f00e9f092220e538835a23a01f90c6fdd0b5faf977ba49a3f05742a7474a8`) |
 
 ---
 
-## 2. Arquitetura e Hardening de Sessão: Firebase Session Cookie Server-Side
+## 2. Diagnóstico e Resolução do Player Privado
 
-### 2.1 Semântica Técnica do Firebase Session Cookie
-- **Natureza do Cookie:** O Firebase Session Cookie **NÃO é criptografado**. Trata-se de um **JWT assinado** digitalmente pelo Google via algoritmo assimétrico **RS256** utilizando as chaves privadas do Firebase Authentication.
-- **Emissão Server-Side:** Emitido exclusivamente no backend pelo Firebase Admin SDK através do método `adminAuth.createSessionCookie(idToken, { expiresIn: 5 dias })`.
-- **Atributos de Proteção:**
-  - `HttpOnly: true` — impede que JavaScript no navegador leia diretamente o valor do cookie, reduzindo o risco de exfiltração do token em cenários de XSS. Não elimina vulnerabilidades XSS nem impede ações autenticadas executadas no contexto da vítima;
-  - `Secure: true` — trafega exclusivamente sob canal TLS criptografado (HTTPS) em produção;
-  - `SameSite: 'lax'` — protege contra ataques de CSRF mantendo compatibilidade com navegações padrão;
-  - `Path: '/'` — acessível em todas as rotas da aplicação;
-  - `Name: '__session'` — única chave de cookie preservada e repassada pelo CDN do Firebase Hosting ao serviço Cloud Run em regras de rewrite.
+### 2.1 Fatos Observados
+1. Ao enviar arquivo de vídeo, a interface apresentava mensagem de erro: *"Erro ao carregar fluxo de mídia privado"*;
+2. A duração permanecia em `00:00` mesmo com a mídia presente no Storage;
+3. O áudio e o vídeo não iniciavam;
+4. O botão "Ver Vídeo" resultava no mesmo erro ou não exibia a faixa de vídeo;
+5. O upload físico para o Cloud Storage era concluído com sucesso.
 
-### 2.2 Criação Segura da Sessão (`POST /api/auth/session`)
-1. **Verificação de ID Token:** O backend valida a assinatura do Firebase ID Token fornecido pelo cliente.
-2. **Checagem de `auth_time` Recente:** Em estrito alinhamento com as diretrizes oficiais de segurança do Firebase Authentication, o backend verifica se a autenticação original ocorreu nos últimos 5 minutos (`(currentSec - auth_time) <= 300`). Caso o `auth_time` seja anterior a 5 minutos, a requisição é rejeitada com **HTTP 401**, exigindo reautenticação recente do usuário para emissão de nova sessão de longa duração.
-3. **Emissão e Set-Cookie:** Após a validação das claims e do `auth_time`, o session cookie de 5 dias é gerado e configurado no cabeçalho `Set-Cookie`.
+### 2.2 Causa Raiz
+1. **Desmontagem do Elemento `<video>` no DOM:** O componente `MediaPlayer` renderizava condicionalmente a tag `<video>` através de `{showVideoPlayer && <video ... />}`. Sempre que a visualização de vídeo era recolhida ou aberta, o React desmontava e remontava o elemento HTML5, destruindo os buffers de streaming de mídia privada, anulando os `eventListeners` e interrompendo o pipeline de decodificação;
+2. **Dependência Prematura de Metadados da Transcrição:** O player dependia estritamente da propriedade `audioMetadata.durationSeconds` salva no Firestore ao final do job. Antes da conclusão da transcrição (status `pending` ou `processing`), a duração era tratada como zero ou indefinida em vez de escutar os eventos nativos `loadedmetadata` e `durationchange` emitidos pelo navegador a partir dos primeiros blocos da mídia enviada;
+3. **Tratamento Genérico de Falha de Sessão (HTTP 401):** Quando o session cookie `__session` estava ausente ou expirado e o `auth_time` do login original excedia 5 minutos, a requisição nativa da tag de mídia para `/api/transcriptions/[id]/media` retornava HTTP 401. Como elementos nativos `<audio>` e `<video>` não enviam headers customizados (`Authorization: Bearer`), o player tratava qualquer falha como erro de decodificação/rede de mídia, ocultando a real causa (necessidade de reautenticação para emissão de cookie de sessão).
 
-### 2.3 Logout do Dispositivo Atual vs. Revogação Global de Sessões
-- **Logout Local do Dispositivo Atual (`DELETE /api/auth/session`):**
-  - O botão "Sair" encerra **SOMENTE a sessão do navegador/dispositivo atual**.
-  - O endpoint `DELETE /api/auth/session` emite um cabeçalho `Set-Cookie: __session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`.
-  - **NÃO executa `adminAuth.revokeRefreshTokens(uid)`**, garantindo que sessões ativas simultâneas do mesmo usuário (`UID`) em outros dispositivos (e.g. desktop do escritório, laptop de audiência ou celular) permaneçam conectadas e perfeitamente funcionais.
-  - No cliente, executa-se o `signOut()` do Firebase Client SDK para limpar o cache local e o estado em memória.
-- **Revogação Global Reservada (`session-revocation.ts`):**
-  - A capacidade técnica de invocar `adminAuth.revokeRefreshTokens(uid)` permanece implementada e isolada no módulo `src/infrastructure/auth/session-revocation.ts`.
-  - Fica estritamente reservada para cenários de segurança:
-    - Comprometimento de conta ou credencial vazada;
-    - Dispositivo roubado/perdido;
-    - Troca ou redefinição de senha;
-    - Futura opção explícita na UI: "Encerrar todas as outras sessões ativas";
-    - Resposta administrativa de incidente.
-- **Trade-off de Segurança e Cookies Descentralizados:**
-  - O logout local limpa o cookie apenas deste dispositivo. Como não há `revokeRefreshTokens(uid)` no fluxo comum de logout, eventual cópia externa prévia do mesmo session cookie permanece tecnicamente válida até sua expiração natural (5 dias).
-  - Esta característica é documentada como trade-off funcional deliberado (continuidade multidispositivo vs. invalidação global) e não como vulnerabilidade corrigida ou segurança absoluta. A revogação global permanece disponível sob demanda para resposta a incidentes.
-- **Checagem de Revogação Estratégica (`checkRevoked: true`):**
-  - **Trade-off Latência/Custo:** A verificação de revogação exige round-trip de rede aos servidores do Google Identity Toolkit. Portanto, aplicar `checkRevoked: true` indiscriminadamente em polling frequente de listagem introduziria latência e consumo de quota desnecessários.
-  - **Rotas Sensíveis (com `checkRevoked: true` obrigatório):**
-    - Streaming de mídia (`GET /api/transcriptions/[id]/media`);
-    - Exclusão segura de sessão (`DELETE /api/transcriptions/[id]`);
-    - Alteração manual de falantes (`PATCH /api/transcriptions/[id]`).
-  - **Rotas de Consulta / Polling:** Mantêm validação local stateless de assinatura e expiração do JWT, garantindo alta performance e segurança perimétrica.
-- **Rejeição Terminante de Token na Query String:** A rota de mídia rejeita qualquer tentativa de autenticação via `?token=...` na URL, respondendo **HTTP 401 Unauthorized**.
-
-### 2.4 Higiene de Credenciais e Logs
-- Senhas técnicas hardcoded foram 100% erradicadas dos scripts E2E (`tests/e2e/`).
-- Todas as credenciais de teste são geradas dinamicamente em runtime através de `crypto.randomBytes(16).toString('hex') + 'Aa1!'`.
-- Senhas, ID tokens e valores de session cookie são categoricamente omitidos de logs, mensagens de erro e saídas de terminal.
+### 2.3 Solução Implementada
+1. **Montagem Perene com Alternância Visual:** O elemento `<video>` agora permanece perenemente instanciado no DOM quando a mídia é do tipo vídeo (`video/*`), utilizando controle de exibição via CSS (`display: block` vs `display: none`). Isso preserva o estado de reprodução, o buffer de seek e a integridade da conexão de streaming;
+2. **Captação de Duração Imediata (`loadedmetadata` & `durationchange`):** Adicionados listeners dedicados que atualizam o estado local de duração assim que os headers do container MP4/mídia são lidos pelo navegador. A mídia pode ser reproduzida imediatamente após o upload, mesmo com a transcrição ainda em fila ou processamento;
+3. **Diferenciação Estrita de Erros e Reautenticação Clara:**
+   - Adicionado endpoint leve `GET /api/auth/session` retornando `{ authenticated: boolean }`;
+   - O player detecta status 401 na mídia ou sessão inválida, exibindo banner amigável: *"Para acessar a mídia privada, confirme novamente sua autenticação."*;
+   - Modal de Reautenticação permite confirmar credenciais com segurança, recriando o cookie `__session` e retomando a reprodução automaticamente sem recarregar o arquivo ou a página;
+   - Mensagem técnica genérica eliminada para causas de autenticação.
 
 ---
 
-## 3. Modelo de IA (Gemini) e Infraestrutura Homologada
+## 3. Preview Contextual de Falantes no Modal
 
-- **Modelo Ativo e Homologado:** `gemini-3.5-transcribe`
-- **Configuração no Backend:** Variável de ambiente `GEMINI_MODEL=gemini-3.5-transcribe` injetada no container do `transcription-job` e no dispatcher.
-- **Armazenamento:** Google Cloud Storage (`transcritor-adv-paulo.firebasestorage.app`), 100% privado, sem acesso anônimo.
-- **Banco de Dados:** Cloud Firestore `(default)` com isolamento multi-tenant por `userId`.
-- **Fila Assíncrona:** Cloud Tasks (`transcription-dispatch`) com despacho de tasks autenticadas via OIDC.
+### 3.1 Arquitetura do Player Contextual
+- Em vez de instanciar dezenas de players individuais pesados no modal, foi implementado **UM player contextual reutilizável** dentro do `SpeakerModal`;
+- Não gera cópias nem fatias de arquivos no Cloud Storage; consome o mesmo stream privado seguro (`/api/transcriptions/[id]/media`) com requisições parciais `Range`;
+- Quando o usuário clica em *"Reproduzir trecho"* ou *"Ver trecho"*:
+  1. O trecho selecionado é carregado no player contextual;
+  2. O player executa seek automático para `startTime`;
+  3. Inicia a reprodução e pausa automaticamente assim que o `currentTime` atinge o `endTime` do trecho;
+  4. Exibe o intervalo exato formatado `[HH:MM:SS – HH:MM:SS]` e o texto transcrito correspondente;
+  5. Suporta navegação entre trechos alternativos com botão *"Outro trecho"*.
 
----
+### 3.2 Algoritmo Determinístico de Escolha do Trecho (`rankRepresentativeSegments`)
+A escolha do segmento representativo para reconhecimento de voz é estritamente determinística (sem custos de IA):
+1. **Filtro de Qualidade:** Prioriza segmentos sem flag de revisão (`needsReview: false`);
+2. **Faixa Temporal Ótima:** Pontuação máxima para trechos com duração entre 3 e 15 segundos (tempo ideal para audição humana clara);
+3. **Relevância Textual:** Penaliza interjeições ou palavras soltas (e.g. "Sim", "Não", "É...");
+4. **Confiança e Cronologia:** Ordena por maior confiança e desempata pelo primeiro segmento cronológico elegível.
 
-## 4. Homologação E2E Real em Navegador (Antigravity Browser Subagent)
-
-Realizado teste completo com interação visual real sobre a URL pública de produção: `https://transcritor-adv-paulo.web.app`.
-
-### Resultados da Homologação Visual:
-1. **Navegação & Branding:** Título oficial **"Transcritor Judicial"** confirmado na tela de login e no cabeçalho do dashboard.
-2. **Autenticação:** Login realizado com sucesso via formulário visual. Email do usuário exibido no badge superior.
-3. **Seleção de Sessão:** Sessão homologada ("Audiência de Instrução - 1ª Vara Cível") carregada no diretório lateral.
-4. **Player de Mídia & Metadata:**
-   - Evento `loadedmetadata` disparado com sucesso pelo navegador.
-   - Duração exibida corretamente: `00:03` (não `00:00`).
-   - Botão Play clicado $\to$ estado alternado para "Pausar", `currentTime` avançou de `00:00` para `00:01` comprovando reprodução efetiva de áudio.
-   - Botão Pause clicado $\to$ áudio pausado.
-   - Interação de Seek $\to$ avanço de tempo e retomada de reprodução confirmados.
-5. **Identificação Manual de Falantes via UI:**
-   - Modal "Identificar Falantes" aberto.
-   - Falante técnico `speaker_0` editado: Nome: "Dr. Carlos Andrade", Função: "Advogado(a)", Notas: "OAB/SP 123.456".
-   - Identificação salva $\to$ interface atualizada imediatamente com os novos dados.
-   - **Recarregamento de Página (Refresh):** Página recarregada no navegador; persistência confirmada (dados preservados no Firestore e reexibidos na interface).
-6. **Relatório de Transcrição na UI:**
-   - Aba "Relatório Oficial" acessada.
-   - Seções A (Cabeçalho), B (Dados da Sessão), C (Participantes com "Dr. Carlos Andrade"), D (Transcrição), F (Observação Obrigatória) e G (Metadados Técnicos) renderizadas perfeitamente.
-   - Ação "Copiar Relatório" testada com sucesso (feedback visual "Copiado!").
-   - Ação "Imprimir / Salvar PDF" acionada sem erros.
-7. **Exclusão Segura via UI:**
-   - Nova sessão sintética criada ("Sessao de Teste E2E Auto", Tipo: Reunião, Ref: PROC-TESTE-999).
-   - Sessão selecionada $\to$ botão "Excluir" clicado.
-   - Modal de Confirmação ("Excluir Sessão Definitivamente") exibido $\to$ clique em "Excluir Definitivamente".
-   - Sessão removida do Firestore e removida da lista visual em tempo real.
-   - Contagem de sessões atualizada e sessão original preservada intacta.
-8. **Evidência Visual:** Captura de tela registrada (`final_dashboard_state_1790442445473.png`).
+### 3.3 UX e Identificação Civil
+- **Identificador Técnico Protegido:** `spk:0`, `spk:1` agora é exibido exclusivamente no badge cinza/técnico;
+- **Campo de Nome Limpo:** O campo "Nome Completo / Identificação" não vem mais pré-preenchido com `spk:0`. Se não identificado, exibe placeholder: *"Ex.: Dr. João da Silva"*;
+- **Persistência Segura:** A identificação civil permanece 100% manual e é persistida no Firestore via `PATCH /api/transcriptions/[id]` sem violar nem substituir os `speakerId` canônicos dos segmentos.
 
 ---
 
-## 5. Auditoria de Segurança Multi-Tenant, Streaming e Revogação
+## 4. Timestamps no Copiar Transcrição e Modelo Canônico de Relatório
 
-Executado via suíte automatizada `tests/e2e/verify_multitenant_media_and_cleanup.ts` contra o ambiente publicado:
+### 4.1 Cópia de Transcrição com Timestamps
+A ação *"Copiar Transcrição"* formata os segmentos cronológicos com intervalo temporal real:
+```text
+[00:03:21 – 00:03:29]
+Dr. João da Silva — Advogado(a)
+Texto literal transcrito da fala.
+```
+Caso não identificado manualmente:
+```text
+[00:03:21 – 00:03:29]
+Falante 2
+Texto literal transcrito da fala.
+```
 
-| Teste | Descrição | Status / Código | Resultado |
-| :--- | :--- | :--- | :--- |
-| **Test 1** | Requisição a `/media` sem autenticação | HTTP 401 Unauthorized | **PASS** |
-| **Test 2** | Requisição a `/media?token=...` (query parameter) sem cookie | HTTP 401 Unauthorized | **PASS** (Query token estritamente rejeitado) |
-| **Test 3** | Requisição a `/media` com cookie adulterado/inválido | HTTP 401 Unauthorized | **PASS** |
-| **Test 4** | Atacante autenticado tentando acessar mídia do Proprietário | HTTP 403 Forbidden | **PASS** (Isolamento de mídia garantido) |
-| **Test 5** | Atacante tentando alterar falantes de sessão alheia via PATCH | HTTP 403 Forbidden | **PASS** (Isolamento de metadados garantido) |
-| **Test 6** | Atacante tentando excluir sessão alheia via DELETE | HTTP 403 Forbidden | **PASS** (Isolamento de ciclo de vida garantido) |
-| **Test 7** | Proprietário acessando mídia via cookie `__session` (Firebase Hosting) | HTTP 200 OK (`Accept-Ranges: bytes`) | **PASS** (Fluxo de mídia contínuo) |
-| **Test 8** | Requisição direta Range (`bytes=0-1023`) no Cloud Run | HTTP 206 Partial Content | **PASS** (`Content-Range: bytes 0-1023/...`, 1024 bytes) |
-| **Test 9** | Requisição Range de Seek (`bytes=1024-2047`) no Cloud Run | HTTP 206 Partial Content | **PASS** (`Content-Range: bytes 1024-2047/...`, 1024 bytes) |
-| **Test 10** | Requisição de mídia para sessão inexistente | HTTP 404 Not Found | **PASS** |
-| **Test 11** | Logout Local (`DELETE /api/auth/session`) | HTTP 200 OK + `Max-Age=0` | **PASS** (Cookie removido exclusivamente deste navegador/dispositivo) |
-| **Test 12** | Acesso à rota de mídia sem cookie pós-logout | HTTP 401 Unauthorized | **PASS** (Dispositivo deslogado bloqueado) |
-| **Test 13** | Revogação Global Administrativa (`revokeRefreshTokens`) | HTTP 401 Unauthorized | **PASS** (`checkRevoked: true` rejeita credencial revogada globalmente) |
-
-### 5.1 Homologação E2E Multidispositivo (`verify_multidevice_session_logout.ts`)
-
-Executado teste de concorrência com usuário técnico simultâneo em duas sessões independentes:
-
-| Dispositivo / Etapa | Ação Executada | Resultado Esperado | Resultado Obtido |
-| :--- | :--- | :--- | :--- |
-| **Dispositivo A (Desktop)** | Login + Emissão de cookie `__session` A | Acesso a `/media` autorizado | **HTTP 200 OK** |
-| **Dispositivo B (Móvel)** | Login + Emissão de cookie `__session` B | Acesso a `/media` autorizado | **HTTP 200 OK** |
-| **Dispositivo A** | Logout via `DELETE /api/auth/session` | Cookie local A invalidado (`Max-Age=0`) | **HTTP 200 OK (`Set-Cookie: Max-Age=0`)** |
-| **Dispositivo A** | Tentativa de acesso sem cookie | Bloqueio imediato | **HTTP 401 Unauthorized** |
-| **Dispositivo B (CRÍTICO)** | Continuidade de uso com cookie B | **Sessão B permanece conectada e funcional** | **HTTP 200 OK (Mídia) & HTTP 200 OK (PATCH falantes)** |
-
----
-
-## 6. Limpeza e Cleanup de Usuários e Fixtures Técnicas
-
-- **Usuários de Teste Removidos:** Todos os usuários técnicos criados para homologação e testes E2E (`browser_e2e_user@transcritor.local`, `attacker_e2e@transcritor.local`, etc.) foram localizados e removidos do Firebase Authentication via `adminAuth.deleteUser()`.
-- **Fixtures de Mídia e Firestore Limpas:** As sessões temporárias e arquivos sintéticos de áudio foram permanentemente excluídos do Firestore e do bucket Cloud Storage via script com bloco `try/finally`.
-- **Preservação de Dados Históricos:** Verificada e atestada a integridade das sessões históricas:
-  - `09681e7c-9dd6-4832-bb32-95140c4bd667`: Preservada (`status: failed`).
-  - `75e0a19e-6daf-4a30-a3ce-14b2684e11d7`: Preservada (`status: completed`).
+### 4.2 Modelo DTO Canônico (`TranscriptionReportData`)
+Toda a lógica de apresentação e exportação consome uma única fonte da verdade (`src/domain/report/transcription-report.dto.ts`):
+- Consumido de forma idêntica pela tela (`TranscriptionReport`), cópia de texto, gerador DOCX e gerador PDF;
+- Incorpora integralmente todos os metadados do formulário de upload:
+  - Título da Sessão;
+  - Tipo de Audiência / Reunião;
+  - Contexto da Audiência (armazenado e exibido no relatório);
+  - Número / Referência do Processo;
+  - Data da Audiência / Evento (`eventDate`);
+  - Nome do Arquivo Original e Duração Total;
+  - Idioma e Modo de Reconhecimento;
+  - Data e Hora do Envio;
+  - Data e Hora da Conclusão;
+  - Lista de Participantes Identificados (Falante técnico, Nome civil, Função, Notas);
+  - Transcrição Cronológica com intervalos `[HH:MM:SS – HH:MM:SS]`;
+  - Trechos Marcados para Revisão (quando houver);
+  - Cláusula de Responsabilidade e Conferência Humana Obrigatória;
+  - Metadados Técnicos de Processamento e Integridade.
 
 ---
 
----
+## 5. Geradores Oficiais de Relatório: DOCX e PDF
 
-## 7. Correção Definitiva dos Modais de Exclusão e Cancelamento
+### 5.1 Gerador DOCX Nativo (`DocxReportGenerator`)
+- Gera arquivos `.docx` válidos e editáveis em padrão OOXML (ZIP / PK) utilizando a biblioteca `docx` (v9.7.2);
+- Formato A4 com margens jurídicas padronizadas (2 cm);
+- Tabela estruturada de Dados da Sessão e Participantes com bordas sutis e fundo alternado;
+- Blocos cronológicos de transcrição com timestamps em negrito e falantes destacados;
+- Sanitização de nome de arquivo para download: `Relatorio_Transcricao_<processo_ou_titulo>.docx`.
 
-### 7.1 Causa Raiz do Problema Visual
-- O componente anterior `DeleteConfirmModal` havia sido escrito com classes utilitárias de Tailwind CSS (`fixed`, `inset-0`, `z-50`, `bg-black/60`, `w-full`, `max-w-md`, etc.).
-- Como o projeto **não utiliza nem possui Tailwind CSS configurado** no pipeline de build (utiliza Vanilla CSS estruturado via `globals.css` e inline styles de alta fidelidade como no `SpeakerModal`), todas as classes avaliavam como vazias no browser.
-- Isso fazia com que o conteúdo do modal fosse renderizado no fluxo normal do DOM (display block estático no rodapé da página), sem centralização, sem overlay escuro e com layout desconfigurado.
+### 5.2 Gerador PDF Nativo (`PdfReportGenerator`)
+- Gera documentos `.pdf` nativos server-side utilizando `pdfkit` (v0.20.2);
+- Paginação automática, suporte completo a acentuação em português (UTF-8);
+- Cabeçalho institucional ("TRANSCRITOR JUDICIAL"), linhas divisórias e tabelas de metadados;
+- Timestamps destacados em caixas de diálogo cronológicas;
+- Rodapé com paginação e aviso legal de conferência humana obrigatória;
+- Sanitização de nome de arquivo para download: `Relatorio_Transcricao_<processo_ou_titulo>.pdf`.
 
-### 7.2 Arquitetura da Solução Implementada
-- **Overlay Fixed com Centralização Absoluta:**
-  - `position: fixed`, `inset: 0`, `backgroundColor: rgba(0, 0, 0, 0.75)`, `backdropFilter: blur(8px)`, `zIndex: 9999`, `display: flex`, `alignItems: center`, `justifyContent: center`, `padding: 16px`.
-- **Card Responsivo:**
-  - `backgroundColor: #0f172a`, `border: 1px solid rgba(...)`, `borderRadius: 16px`, `maxWidth: 520px`, `boxShadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75)`.
-- **Diferenciação Estrita de Fluxos:**
-  - **Fluxo de Exclusão Definitiva (sessões concluídas/falhas/canceladas):**
-    - Ícone de alerta em container vermelho (`#ef4444`);
-    - Título: *Excluir Sessão Definitivamente*;
-    - Badge: *Ação irreversível*;
-    - Detalhamento de exclusão permanente (transcrição, blocos, falantes, mídia, metadados);
-    - Alerta: *Esta ação não pode ser desfeita*;
-    - Botões: `[Cancelar]` (secundário) e `[Excluir Definitivamente]` (destrutivo vermelho).
-  - **Fluxo de Cancelamento Seguro (sessões em processamento/fila/upload):**
-    - Ícone de banimento em container âmbar (`#f59e0b`);
-    - Título: *Cancelar Processamento*;
-    - Badge: *Interrupção segura*;
-    - Detalhamento de cancelamento seguro sem destruição indevida;
-    - Botões: `[Voltar]` e `[Cancelar Processamento]` (ação em degradê âmbar).
-- **Acessibilidade e Usabilidade:**
-  - `role="dialog"`, `aria-modal="true"`, `aria-labelledby="confirm-dialog-title"`, `aria-describedby="confirm-dialog-desc"`;
-  - Fechamento seguro via tecla `Escape` (ESC);
-  - Fechamento seguro via clique no botão `X` (`aria-label="Fechar"`);
-  - Fechamento ao clicar fora do card (no backdrop escuro);
-  - Bloqueio de scroll do body (`overflow: hidden`) enquanto o modal está ativo;
-  - Foco inicial seguro no botão secundário (`Cancelar` / `Voltar`).
+### 5.3 Rotas e Segurança de Exportação
+- Endpoint: `GET /api/transcriptions/[id]/report?format=docx|pdf`;
+- Autenticação obrigatória (Bearer ID Token ou Session Cookie);
+- Validação estrita de propriedade multi-tenant (`userId`): usuários terceiros recebem **HTTP 403 Forbidden**; anônimos recebem **HTTP 401 Unauthorized**;
+- Resposta com cabeçalhos adequados:
+  - `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX);
+  - `Content-Type: application/pdf` (PDF);
+  - `Content-Disposition: attachment; filename="..."`.
 
 ---
 
-## 8. Resultados da Regressão Técnica
+## 6. Validação e Homologação em Produção
 
-Todos os comandos de validação foram executados localmente e remotamente com sucesso absoluto:
-- `npm run lint`: **0 erros, 0 warnings**
-- `npm run typecheck`: **0 erros de tipagem TypeScript**
-- `npm run test`: **32 suítes aprovadas, 237 testes unitários/integração aprovados (100% de sucesso)**
-  - Adicionada suíte `tests/unit/components/delete-confirm-modal.test.tsx` com 6 testes cobrindo renderização, acessibilidade, diferenciação de layout e substituição de modos.
-- `npm run build`: **Compilação de produção Next.js 16 (Turbopack) concluída com sucesso**
-- `gcloud builds submit`: **Build da imagem Docker do frontend no Cloud Build concluído com SUCCESS (`southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:4183af2`)**
-- `gcloud run deploy`: **Revisão `transcritor-frontend-00007-h72` implantada e servindo 100% do tráfego**
-- `firebase deploy --only hosting`: **CDN do Firebase Hosting atualizado e sincronizado**
-- **Browser E2E em Produção (`https://transcritor-adv-paulo.web.app`):**
-  - Modal de Exclusão validado: centralizado, overlay escuro com blur, fechamento via `Cancelar`, `X` e `ESC`;
-  - Modal de Cancelamento validado: selecionada sessão `Processando`, exibido título específico, bullets informativos e fechamento seguro via `Voltar`;
-  - Responsividade Mobile validada: viewport `390x844` testada, card contido sem transbordar, botões confortáveis e acessíveis.
+### 6.1 Suíte de Testes Automatizados
+- **Unit & Integration:** 34 arquivos de teste, **249 testes aprovados** (`npm test`, vitest);
+- **TypeScript:** `npm run typecheck` com **0 erros**;
+- **ESLint:** `npm run lint` com **0 erros**;
+- **Next.js Production Build:** Compilação Turbopack com todas as 10 rotas estáticas e dinâmicas geradas com sucesso.
+
+### 6.2 Testes E2E Automatizados na URL de Produção
+Executada validação via scripts de integração e Antigravity Browser Subagent em `https://transcritor-adv-paulo.web.app`:
+1. **Player de Mídia Imediato:** Upload de vídeo MP4 sintético (`test_video.mp4`); player carregou com duração válida (`00:03`), sem mensagem de erro, com controles de Play, Pause e Seek operacionais imediatamente;
+2. **Visualização de Vídeo:** Frame de vídeo renderizado perfeitamente com controle de alternância visual sem perda de estado;
+3. **Modal de Falantes:** Contextual player tocou o trecho correspondente ao falante, pausou no `endTime` exato e permitiu a edição civil;
+4. **Persistência de Falantes:** Nome *"Dr. João da Silva"* e função *"Magistrado(a)"* salvos e persistidos após refresh;
+5. **Cópia de Transcrição:** Formato gerado com timestamps `[00:00:00 – 00:00:03]` e identificação civil;
+6. **Download DOCX:** Retornou HTTP 200, arquivo com 11.281 bytes, assinatura ZIP/PK válida;
+7. **Download PDF:** Retornou HTTP 200, arquivo com 4.393 bytes, assinatura `%PDF-1.3` válida;
+8. **Segurança Multi-Tenant:**
+   - Requisição anônima a `/media` $\to$ HTTP 401;
+   - Requisição anônima a `/report` $\to$ HTTP 401;
+   - Requisição com `?token=...` na query $\to$ HTTP 401;
+   - Atacante tentando baixar relatório de outro usuário $\to$ HTTP 403;
+   - Atacante tentando acessar mídia de outro usuário $\to$ HTTP 403.
+
+### 6.3 Higiene e Limpeza
+- Todas as fixtures de teste (`test_video.mp4`) permanecem git-ignoradas via `.gitignore` (`tests/fixtures/*.mp4`);
+- Usuários de teste (`browser_e2e_user@transcritor.local`, atacantes temporários) e sessões sintéticas criadas para homologação foram permanentemente excluídos do Firebase Auth, Firestore e Storage;
+- Não existem senhas fixas ou credenciais técnicas versionadas no repositório;
+- As sessões históricas reais de usuários permanecem 100% preservadas e intactas.
 
 ---
 
-## 9. Pendências e Próximos Passos
-- **Nenhuma pendência técnica, de layout, de acessibilidade ou operacional restante.**
-- Modais de exclusão e cancelamento encontram-se 100% corrigidos, com design moderno, responsivo, centralizado e perfeitamente integrado à identidade visual escura do Transcritor Judicial.
+## 7. Procedimentos de Rollback
 
+Em caso de necessidade de reversão operacional imediata para a revisão anterior estável:
+```bash
+# Reverter o tráfego do Cloud Run para a revisão 00007-h72
+gcloud run services update-traffic transcritor-frontend \
+  --to-revisions=transcritor-frontend-00007-h72=100 \
+  --region=southamerica-east1 \
+  --project=transcritor-adv-paulo
+```
+Nenhuma alteração destrutiva em banco de dados ou schemas incompatíveis foi introduzida.
