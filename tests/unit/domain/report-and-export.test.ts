@@ -3,7 +3,6 @@ import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
 import {
   buildTranscriptionReportData,
   formatTranscriptOnlyPlainText,
-  formatReportPlainText,
   buildReportFileName,
 } from '@/domain/report/transcription-report.dto';
 import { generateDocxReport } from '@/infrastructure/reports/docx-report.generator';

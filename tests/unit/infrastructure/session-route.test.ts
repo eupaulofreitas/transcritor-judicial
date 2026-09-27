@@ -33,7 +33,9 @@ describe('Auth Session Route (/api/auth/session)', () => {
       const mockAuth = {
         verifySessionCookie: vi.fn().mockResolvedValue({ uid: 'user-real-99' }),
       };
-      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(mockAuth as any);
+      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(
+        mockAuth as unknown as ReturnType<typeof firebaseAdmin.getAdminAuth>
+      );
 
       const req = new NextRequest('http://localhost:3000/api/auth/session', {
         headers: {
@@ -51,7 +53,9 @@ describe('Auth Session Route (/api/auth/session)', () => {
       const mockAuth = {
         verifySessionCookie: vi.fn().mockRejectedValue(new Error('Cookie expired')),
       };
-      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(mockAuth as any);
+      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(
+        mockAuth as unknown as ReturnType<typeof firebaseAdmin.getAdminAuth>
+      );
 
       const req = new NextRequest('http://localhost:3000/api/auth/session', {
         headers: {
@@ -98,7 +102,9 @@ describe('Auth Session Route (/api/auth/session)', () => {
           auth_time: sixMinutesAgo,
         }),
       };
-      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(mockAuth as any);
+      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(
+        mockAuth as unknown as ReturnType<typeof firebaseAdmin.getAdminAuth>
+      );
 
       const req = new NextRequest('http://localhost:3000/api/auth/session', {
         method: 'POST',
@@ -123,7 +129,9 @@ describe('Auth Session Route (/api/auth/session)', () => {
         }),
         createSessionCookie: vi.fn().mockResolvedValue('created-session-cookie-value'),
       };
-      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(mockAuth as any);
+      vi.spyOn(firebaseAdmin, 'getAdminAuth').mockReturnValue(
+        mockAuth as unknown as ReturnType<typeof firebaseAdmin.getAdminAuth>
+      );
 
       const req = new NextRequest('http://localhost:3000/api/auth/session', {
         method: 'POST',

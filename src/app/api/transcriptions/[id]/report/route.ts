@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTranscriptionRepository } from '@/infrastructure/adapters';
 import { authenticateRequest } from '@/infrastructure/auth/auth.middleware';
+import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
 import {
   buildTranscriptionReportData,
   buildReportFileName,
@@ -51,7 +52,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const jobProps = typeof (job as any).toJSON === 'function' ? (job as any).toJSON() : job;
+    const jobProps =
+      'toJSON' in job && typeof (job as { toJSON?: () => unknown }).toJSON === 'function'
+        ? ((job as { toJSON: () => unknown }).toJSON() as TranscriptionJobProps)
+        : (job as unknown as TranscriptionJobProps);
     const reportData = buildTranscriptionReportData(jobProps);
     const fileName = buildReportFileName(jobProps, format as 'docx' | 'pdf');
 

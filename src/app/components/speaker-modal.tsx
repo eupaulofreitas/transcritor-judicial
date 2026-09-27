@@ -13,7 +13,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { Speaker, TranscriptSegment, AudioMetadata } from '@/domain/entities/transcription-job';
-import { formatTimestampFull } from './media-player';
+import { formatTimestampFull } from '@/domain/formatting/time-format';
 
 interface SpeakerModalProps {
   jobId: string;

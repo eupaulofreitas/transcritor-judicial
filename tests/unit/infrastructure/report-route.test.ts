@@ -43,7 +43,9 @@ describe('GET /api/transcriptions/[id]/report', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.spyOn(adapters, 'getTranscriptionRepository').mockReturnValue(mockRepo as any);
+    vi.spyOn(adapters, 'getTranscriptionRepository').mockReturnValue(
+      mockRepo as unknown as ReturnType<typeof adapters.getTranscriptionRepository>
+    );
   });
 
   it('1. returns 401 if user is unauthenticated', async () => {

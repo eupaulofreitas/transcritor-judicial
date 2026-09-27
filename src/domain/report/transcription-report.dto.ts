@@ -1,5 +1,7 @@
 import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
-import { formatTimeDisplay, formatTimestampFull } from '@/app/components/media-player';
+import { formatTimeDisplay, formatTimestampFull } from '@/domain/formatting/time-format';
+
+export { formatTimeDisplay, formatTimestampFull };
 
 export const LEGAL_DISCLAIMER_NOTICE =
   'A transcrição foi produzida automaticamente e pode exigir conferência humana, especialmente em trechos ambíguos, nomes próprios, números, horários e valores.';
