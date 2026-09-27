@@ -79,7 +79,11 @@ export function generatePdfReport(data: TranscriptionReportData): Promise<Buffer
           const confirmedStr = p.manuallyConfirmed ? ' [Confirmado]' : '';
 
           doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#4F46E5').text(`[${p.technicalLabel}] `, { continued: true });
-          doc.font('Helvetica-Bold').fillColor('#0F172A').text(p.displayName, { continued: true });
+          if (p.displayName === 'Não identificado') {
+            doc.font('Helvetica-Oblique').fillColor('#64748B').text('Não identificado', { continued: true });
+          } else {
+            doc.font('Helvetica-Bold').fillColor('#0F172A').text(p.displayName, { continued: true });
+          }
           doc.font('Helvetica').fillColor('#334155').text(`${roleStr}${notesStr}`, { continued: true });
           if (confirmedStr) {
             doc.font('Helvetica-Oblique').fillColor('#16A34A').text(confirmedStr);

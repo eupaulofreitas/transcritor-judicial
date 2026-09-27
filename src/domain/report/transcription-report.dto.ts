@@ -1,7 +1,11 @@
 import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
-import { formatTimeDisplay, formatTimestampFull } from '@/domain/formatting/time-format';
+import {
+  formatTimeDisplay,
+  formatTimestampFull,
+  isGenericSpeakerName,
+} from '@/domain/formatting/time-format';
 
-export { formatTimeDisplay, formatTimestampFull };
+export { formatTimeDisplay, formatTimestampFull, isGenericSpeakerName };
 
 export const LEGAL_DISCLAIMER_NOTICE =
   'A transcrição foi produzida automaticamente e pode exigir conferência humana, especialmente em trechos ambíguos, nomes próprios, números, horários e valores.';
@@ -100,23 +104,6 @@ function formatBytes(bytes: number): string {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
-// Build canonical participant label
-function resolveSpeakerDisplayName(
-  technicalLabel: string,
-  displayName?: string,
-  speakerIndex?: number
-): string {
-  if (displayName && displayName.trim()) {
-    const trimmed = displayName.trim();
-    // If displayName is identical to technical label, fallback to friendly "Falante N"
-    if (trimmed.toLowerCase() === technicalLabel.toLowerCase() || /^spk:\d+$/i.test(trimmed) || /^speaker_\d+$/i.test(trimmed)) {
-      return typeof speakerIndex === 'number' ? `Falante ${speakerIndex + 1}` : technicalLabel;
-    }
-    return trimmed;
-  }
-  return typeof speakerIndex === 'number' ? `Falante ${speakerIndex + 1}` : technicalLabel;
-}
-
 export function buildTranscriptionReportData(job: TranscriptionJobProps): TranscriptionReportData {
   const durationSecs = job.audioMetadata?.durationSeconds ?? 0;
   const createdDate = new Date(job.createdAt).toLocaleString('pt-BR');
@@ -128,13 +115,17 @@ export function buildTranscriptionReportData(job: TranscriptionJobProps): Transc
   const rawSpeakers = job.result?.speakers || [];
   const rawSegments = job.result?.segments || [];
 
-  // Map participants
-  const participants: CanonicalParticipant[] = rawSpeakers.map((spk, idx) => {
-    const name = resolveSpeakerDisplayName(spk.technicalLabel || spk.speakerId, spk.displayName, idx);
+  // Map participants: Section B of the report
+  // RULE: speakerId technical label is NEVER used as civil name. If empty or technical, displayName is 'Não identificado'.
+  const participants: CanonicalParticipant[] = rawSpeakers.map((spk) => {
+    const hasRealName =
+      spk.displayName &&
+      !isGenericSpeakerName(spk.displayName, spk.technicalLabel, spk.speakerId);
+
     return {
       speakerId: spk.speakerId,
       technicalLabel: spk.technicalLabel || spk.speakerId,
-      displayName: name,
+      displayName: hasRealName ? spk.displayName!.trim() : 'Não identificado',
       role: spk.role?.trim() || undefined,
       notes: spk.notes?.trim() || undefined,
       manuallyConfirmed: Boolean(spk.manuallyConfirmed),
@@ -149,11 +140,23 @@ export function buildTranscriptionReportData(job: TranscriptionJobProps): Transc
   }
 
   // Map chronological segments
-  const segments: CanonicalSegment[] = rawSegments.map((seg, idx) => {
+  const segments: CanonicalSegment[] = rawSegments.map((seg) => {
+    const spkIndex = rawSpeakers.findIndex(
+      (s) => s.speakerId === seg.speakerId || s.technicalLabel === seg.speakerId
+    );
     const part = participantMap.get(seg.speakerId) || participantMap.get(seg.technicalLabel);
-    const speakerName = part
-      ? part.displayName
-      : resolveSpeakerDisplayName(seg.technicalLabel || seg.speakerId, seg.displayName, idx);
+    const hasRealName = part
+      ? part.displayName !== 'Não identificado'
+      : Boolean(
+          seg.displayName &&
+            !isGenericSpeakerName(seg.displayName, seg.technicalLabel, seg.speakerId)
+        );
+
+    const fallbackLabel =
+      spkIndex >= 0 ? `Falante ${spkIndex + 1}` : seg.technicalLabel || seg.speakerId;
+    const speakerName = hasRealName
+      ? (part ? part.displayName : seg.displayName!.trim())
+      : fallbackLabel;
     const role = part?.role || seg.role;
     const speakerHeader = role ? `${speakerName} — ${role}` : speakerName;
     const timeRangeFormatted = `${formatTimestampFull(seg.startTime)} – ${formatTimestampFull(seg.endTime)}`;

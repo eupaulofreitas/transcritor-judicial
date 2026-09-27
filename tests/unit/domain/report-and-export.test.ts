@@ -116,8 +116,8 @@ describe('Canonical Report Model & Export Generators', () => {
     expect(data.participants).toHaveLength(3);
     expect(data.participants[0].displayName).toBe('Dra. Maria Helena');
     expect(data.participants[0].role).toBe('Magistrado(a)');
-    // Unidentified speaker displays "Falante 3" fallback label
-    expect(data.participants[2].displayName).toBe('Falante 3');
+    // Unidentified speaker displays "Não identificado" in participants table
+    expect(data.participants[2].displayName).toBe('Não identificado');
 
     expect(data.segments).toHaveLength(3);
     expect(data.segments[0].timeRangeFormatted).toBe('00:00:03 – 00:00:08');

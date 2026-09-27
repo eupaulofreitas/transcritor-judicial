@@ -4,6 +4,7 @@ import {
   TranscriptionProgressStage,
 } from '../enums/transcription-enums';
 import { InvalidStateTransitionError } from '../errors/domain-errors';
+import { isGenericSpeakerName } from '../formatting/time-format';
 
 export interface AudioMetadata {
   fileName: string;
@@ -32,7 +33,7 @@ export interface WordTimestamp {
 export interface Speaker {
   speakerId: string;
   technicalLabel: string;
-  displayName: string;
+  displayName?: string;
   role?: string;
   notes?: string;
   manuallyConfirmed?: boolean;
@@ -44,7 +45,7 @@ export interface TranscriptSegment {
   id: string;
   speakerId: string;
   technicalLabel: string;
-  displayName: string;
+  displayName?: string;
   role?: string;
   startTime: number;
   endTime: number;
@@ -194,25 +195,36 @@ export class TranscriptionJob {
 
   public updateSpeaker(params: {
     speakerId: string;
-    displayName: string;
-    role?: string;
-    notes?: string;
+    displayName?: string | null;
+    role?: string | null;
+    notes?: string | null;
     updatedBy?: string;
   }): void {
     if (!this.result) {
       return;
     }
 
-    const trimmed = params.displayName.trim();
-    if (!trimmed) {
-      return;
-    }
-
-    const speaker = this.result.speakers.find(s => s.speakerId === params.speakerId);
+    const speaker = this.result.speakers.find((s) => s.speakerId === params.speakerId);
     if (speaker) {
-      speaker.displayName = trimmed;
-      if (params.role !== undefined) speaker.role = params.role.trim();
-      if (params.notes !== undefined) speaker.notes = params.notes.trim();
+      if (params.displayName !== undefined) {
+        const trimmed = params.displayName ? params.displayName.trim() : '';
+        if (!trimmed || isGenericSpeakerName(trimmed, speaker.technicalLabel, speaker.speakerId)) {
+          delete speaker.displayName;
+        } else {
+          speaker.displayName = trimmed;
+        }
+      }
+
+      if (params.role !== undefined) {
+        const trimmedRole = params.role ? params.role.trim() : '';
+        speaker.role = trimmedRole || undefined;
+      }
+
+      if (params.notes !== undefined) {
+        const trimmedNotes = params.notes ? params.notes.trim() : '';
+        speaker.notes = trimmedNotes || undefined;
+      }
+
       speaker.manuallyConfirmed = true;
       speaker.updatedAt = new Date();
       if (params.updatedBy) speaker.updatedBy = params.updatedBy;
@@ -220,15 +232,25 @@ export class TranscriptionJob {
 
     for (const segment of this.result.segments) {
       if (segment.speakerId === params.speakerId) {
-        segment.displayName = trimmed;
-        if (params.role !== undefined) segment.role = params.role.trim();
+        if (params.displayName !== undefined) {
+          const trimmed = params.displayName ? params.displayName.trim() : '';
+          if (!trimmed || isGenericSpeakerName(trimmed, segment.technicalLabel, segment.speakerId)) {
+            delete segment.displayName;
+          } else {
+            segment.displayName = trimmed;
+          }
+        }
+        if (params.role !== undefined) {
+          const trimmedRole = params.role ? params.role.trim() : '';
+          segment.role = trimmedRole || undefined;
+        }
       }
     }
 
     this.updatedAt = new Date();
   }
 
-  public updateSpeakerDisplayName(speakerId: string, newDisplayName: string): void {
+  public updateSpeakerDisplayName(speakerId: string, newDisplayName?: string | null): void {
     this.updateSpeaker({ speakerId, displayName: newDisplayName });
   }
 

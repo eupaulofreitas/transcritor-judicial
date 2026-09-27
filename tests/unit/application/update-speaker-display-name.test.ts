@@ -109,4 +109,40 @@ describe('UpdateSpeakerDisplayNameUseCase', () => {
       })
     ).rejects.toThrow(UnauthorizedError);
   });
+
+  it('should allow updating role and notes without displayName, leaving displayName undefined', async () => {
+    const job = createSampleJob('job-demo-role-only', ownerUserId);
+    await repository.save(job);
+
+    const updated = await useCase.execute(ownerUserId, 'job-demo-role-only', {
+      speakerId: 'spk-01',
+      displayName: '',
+      role: 'Magistrado(a)',
+      notes: 'Observações específicas do juiz',
+    });
+
+    expect(updated.result?.speakers[0].displayName).toBeUndefined();
+    expect(updated.result?.speakers[0].role).toBe('Magistrado(a)');
+    expect(updated.result?.speakers[0].notes).toBe('Observações específicas do juiz');
+    expect(updated.result?.speakers[0].manuallyConfirmed).toBe(true);
+    expect(updated.result?.segments[0].displayName).toBeUndefined();
+    expect(updated.result?.segments[0].role).toBe('Magistrado(a)');
+  });
+
+  it('should never save technical label (spk:0, Falante 1) as civil displayName', async () => {
+    const job = createSampleJob('job-demo-generic-label', ownerUserId);
+    await repository.save(job);
+
+    const updated = await useCase.execute(ownerUserId, 'job-demo-generic-label', {
+      speakerId: 'spk-01',
+      displayName: 'SPEAKER_00',
+      role: 'Advogado(a)',
+      notes: 'Nota existente',
+    });
+
+    expect(updated.result?.speakers[0].displayName).toBeUndefined();
+    expect(updated.result?.speakers[0].role).toBe('Advogado(a)');
+    expect(updated.result?.speakers[0].notes).toBe('Nota existente');
+  });
 });
+

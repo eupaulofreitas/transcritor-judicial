@@ -34,6 +34,7 @@ import { DeleteConfirmModal } from '@/app/components/delete-confirm-modal';
 import {
   buildTranscriptionReportData,
   formatTranscriptOnlyPlainText,
+  isGenericSpeakerName,
 } from '@/domain/report/transcription-report.dto';
 
 const STAGE_LABELS: Record<string, string> = {
@@ -481,8 +482,8 @@ export default function DashboardPage() {
               if (matched) {
                 return {
                   ...seg,
-                  displayName: matched.displayName || seg.displayName,
-                  role: matched.role || seg.role,
+                  displayName: matched.displayName,
+                  role: matched.role,
                 };
               }
               return seg;
@@ -1364,37 +1365,48 @@ export default function DashboardPage() {
                       <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                         FALANTES:
                       </span>
-                      {selectedJob.result.speakers.map((s) => (
-                        <div
-                          key={s.speakerId}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            background: s.manuallyConfirmed
-                              ? 'rgba(16, 185, 129, 0.12)'
-                              : 'rgba(99, 102, 241, 0.1)',
-                            border: s.manuallyConfirmed
-                              ? '1px solid rgba(16, 185, 129, 0.3)'
-                              : '1px solid rgba(99, 102, 241, 0.25)',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.76rem',
-                          }}
-                        >
-                          <span style={{ color: '#818cf8', fontWeight: 600 }}>
-                            {s.technicalLabel || s.speakerId}
-                          </span>
-                          <span style={{ color: '#f8fafc', fontWeight: 500 }}>
-                            {s.displayName || s.speakerId}
-                          </span>
-                          {s.role && (
-                            <span style={{ color: '#94a3b8', fontSize: '0.7rem' }}>
-                              ({s.role})
+                      {selectedJob.result.speakers.map((s) => {
+                        const hasRealName =
+                          s.displayName &&
+                          !isGenericSpeakerName(s.displayName, s.technicalLabel, s.speakerId);
+                        return (
+                          <div
+                            key={s.speakerId}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              background: s.manuallyConfirmed
+                                ? 'rgba(16, 185, 129, 0.12)'
+                                : 'rgba(99, 102, 241, 0.1)',
+                              border: s.manuallyConfirmed
+                                ? '1px solid rgba(16, 185, 129, 0.3)'
+                                : '1px solid rgba(99, 102, 241, 0.25)',
+                              padding: '3px 8px',
+                              borderRadius: '6px',
+                              fontSize: '0.76rem',
+                            }}
+                          >
+                            <span style={{ color: '#818cf8', fontWeight: 600 }}>
+                              {s.technicalLabel || s.speakerId}
                             </span>
-                          )}
-                        </div>
-                      ))}
+                            {hasRealName ? (
+                              <span style={{ color: '#f8fafc', fontWeight: 500 }}>
+                                {s.displayName}
+                              </span>
+                            ) : (
+                              <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.72rem' }}>
+                                Não identificado
+                              </span>
+                            )}
+                            {s.role && (
+                              <span style={{ color: '#cbd5e1', fontSize: '0.7rem' }}>
+                                ({s.role})
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
 
                     <button

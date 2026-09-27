@@ -392,7 +392,16 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
                     }}
                   >
                     <td style={{ padding: '10px 14px', fontFamily: 'monospace', color: '#a5b4fc' }}>{spk.technicalLabel}</td>
-                    <td style={{ padding: '10px 14px', fontWeight: 600 }}>{spk.displayName}</td>
+                    <td
+                      style={{
+                        padding: '10px 14px',
+                        fontWeight: spk.displayName === 'Não identificado' ? 400 : 600,
+                        color: spk.displayName === 'Não identificado' ? '#94a3b8' : '#f8fafc',
+                        fontStyle: spk.displayName === 'Não identificado' ? 'italic' : 'normal',
+                      }}
+                    >
+                      {spk.displayName}
+                    </td>
                     <td style={{ padding: '10px 14px', color: '#cbd5e1' }}>{spk.role || 'Não informada'}</td>
                     <td style={{ padding: '10px 14px', color: '#94a3b8' }}>{spk.notes || '—'}</td>
                     <td style={{ padding: '10px 14px' }}>

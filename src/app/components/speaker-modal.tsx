@@ -13,7 +13,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { Speaker, TranscriptSegment, AudioMetadata } from '@/domain/entities/transcription-job';
-import { formatTimestampFull } from '@/domain/formatting/time-format';
+import { formatTimestampFull, isGenericSpeakerName } from '@/domain/formatting/time-format';
 
 interface SpeakerModalProps {
   jobId: string;
@@ -36,18 +36,6 @@ const STANDARD_ROLES = [
   'Intérprete',
   'Outro',
 ];
-
-// Helper to determine if a name is just a technical default like spk:0, speaker_0, Falante 1
-function isGenericSpeakerName(name?: string, label?: string, id?: string): boolean {
-  if (!name) return true;
-  const lower = name.toLowerCase().trim();
-  if (label && lower === label.toLowerCase().trim()) return true;
-  if (id && lower === id.toLowerCase().trim()) return true;
-  if (/^spk:\d+$/i.test(lower)) return true;
-  if (/^speaker_\d+$/i.test(lower)) return true;
-  if (/^falante\s*\d+$/i.test(lower)) return true;
-  return false;
-}
 
 // Deterministic ranking for representative speech segments
 export function rankRepresentativeSegments(
@@ -237,9 +225,15 @@ export function SpeakerModal({
 
       // Save each modified speaker via PATCH
       for (const item of formData) {
+        const trimmedName = item.displayName.trim();
+        const cleanName =
+          trimmedName && !isGenericSpeakerName(trimmedName, item.technicalLabel, item.speakerId)
+            ? trimmedName
+            : '';
+
         const payload = {
           speakerId: item.speakerId,
-          displayName: item.displayName.trim() || item.technicalLabel,
+          displayName: cleanName,
           role: item.role.trim() || undefined,
           notes: item.notes.trim() || undefined,
         };
@@ -256,15 +250,22 @@ export function SpeakerModal({
         }
       }
 
-      const updatedSpeakers: Speaker[] = formData.map((item) => ({
-        speakerId: item.speakerId,
-        technicalLabel: item.technicalLabel,
-        displayName: item.displayName.trim() || item.technicalLabel,
-        role: item.role.trim() || undefined,
-        notes: item.notes.trim() || undefined,
-        manuallyConfirmed: true,
-        updatedAt: new Date(),
-      }));
+      const updatedSpeakers: Speaker[] = formData.map((item) => {
+        const trimmedName = item.displayName.trim();
+        const cleanName =
+          trimmedName && !isGenericSpeakerName(trimmedName, item.technicalLabel, item.speakerId)
+            ? trimmedName
+            : undefined;
+        return {
+          speakerId: item.speakerId,
+          technicalLabel: item.technicalLabel,
+          displayName: cleanName,
+          role: item.role.trim() || undefined,
+          notes: item.notes.trim() || undefined,
+          manuallyConfirmed: true,
+          updatedAt: new Date(),
+        };
+      });
 
       onSaved(updatedSpeakers);
       onClose();

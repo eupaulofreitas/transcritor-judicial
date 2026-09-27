@@ -250,7 +250,16 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
                 margins: CELL_MARGINS,
                 children: [
                   new Paragraph({
-                    children: [new TextRun({ text: p.displayName, font: 'Arial', size: 20, bold: true, color: '0F172A' })],
+                    children: [
+                      new TextRun({
+                        text: p.displayName,
+                        font: 'Arial',
+                        size: 20,
+                        bold: p.displayName !== 'Não identificado',
+                        color: p.displayName === 'Não identificado' ? '64748B' : '0F172A',
+                        italics: p.displayName === 'Não identificado',
+                      }),
+                    ],
                   }),
                 ],
               }),
