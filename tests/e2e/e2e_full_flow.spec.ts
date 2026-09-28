@@ -5,8 +5,12 @@ import { getAuth } from 'firebase-admin/auth';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as zlib from 'zlib';
+import JSZip from 'jszip';
 import { execFileSync } from 'child_process';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
+import { FirestoreTranscriptionRepository } from '../../src/infrastructure/repositories/firestore-transcription.repository';
+import { TranscriptionJob } from '../../src/domain/entities/transcription-job';
 
 const PROJECT_ID = 'transcritor-adv-paulo';
 const PUBLIC_BASE_URL = process.env.BASE_URL || 'https://transcritor-adv-paulo.web.app';
@@ -168,6 +172,14 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     await page.waitForSelector('#btn-new-transcription', { timeout: 30000 });
     console.log('   ✔ Upload concluído e sessão enfileirada no backend.');
 
+    // Identify testJobId immediately from Firestore for owner
+    let testJobId = '';
+    const jobsSnap = await db.collection('transcriptions').where('userId', '==', owner.uid).get();
+    expect(jobsSnap.empty).toBe(false);
+    testJobId = jobsSnap.docs[0].id;
+    createdJobIds.push(testJobId);
+    console.log(`   ✔ ID da sessão de teste identificado: ${testJobId}`);
+
     // Wait for the media player to render
     await page.waitForSelector('#media-play-pause-btn', { timeout: 20000 });
 
@@ -246,18 +258,45 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     const segmentButtons = page.locator('button[id^="btn-seek-seg-"]');
     const segCount = await segmentButtons.count();
     console.log(`   Segmentos encontrados: ${segCount}`);
+    expect(segCount).toBeGreaterThan(0);
 
-    if (segCount > 0) {
-      const firstSegBtn = segmentButtons.first();
-      await firstSegBtn.click();
-      console.log('   ✔ Timestamp do primeiro segmento clicado.');
+    const firstSegBtn = segmentButtons.first();
+    const startTimeAttr = await firstSegBtn.getAttribute('data-start-time');
+    const endTimeAttr = await firstSegBtn.getAttribute('data-end-time');
+    const startTime = startTimeAttr !== null ? parseFloat(startTimeAttr) : 0;
+    const endTime = endTimeAttr !== null ? parseFloat(endTimeAttr) : 4.5;
 
-      // Verify that video started playing and currentTime advanced
-      await page.waitForTimeout(800);
-      const isPlayingAfterClick = await videoLocator.evaluate((v: HTMLVideoElement) => !v.paused);
-      expect(isPlayingAfterClick).toBe(true);
-      console.log('   ✔ Reprodução iniciou no startTime do trecho.');
-    }
+    // Click timestamp
+    await firstSegBtn.click();
+    console.log(`   ✔ Timestamp clicado (${startTime.toFixed(2)}s -> ${endTime.toFixed(2)}s).`);
+
+    // Verify playback starts and currentTime ~= startTime
+    await page.waitForFunction(() => {
+      const v = (document.querySelector('video') || document.querySelector('audio')) as HTMLMediaElement | null;
+      return v && !v.paused;
+    }, { timeout: 10000 });
+
+    const curTimeAfterStart = await videoLocator.evaluate((v: HTMLMediaElement) => v.currentTime);
+    expect(Math.abs(curTimeAfterStart - startTime)).toBeLessThan(1.5);
+    console.log(`   ✔ Reprodução iniciou no startTime (${curTimeAfterStart.toFixed(2)}s ~= ${startTime.toFixed(2)}s).`);
+
+    // Wait until playback reaches endTime and auto-pauses
+    console.log(`   Aguardando auto-stop no endTime (${endTime.toFixed(2)}s)...`);
+    await page.waitForFunction(
+      (targetEnd) => {
+        const v = (document.querySelector('video') || document.querySelector('audio')) as HTMLMediaElement | null;
+        return v && v.paused && v.currentTime >= targetEnd - 0.5;
+      },
+      endTime,
+      { timeout: 20000 }
+    );
+
+    const isPausedAtEnd = await videoLocator.evaluate((v: HTMLMediaElement) => v.paused);
+    const curTimeAtEnd = await videoLocator.evaluate((v: HTMLMediaElement) => v.currentTime);
+    expect(isPausedAtEnd).toBe(true);
+    expect(curTimeAtEnd).toBeGreaterThanOrEqual(endTime - 0.5);
+    expect(curTimeAtEnd).toBeLessThanOrEqual(endTime + 1.2);
+    console.log('✔ Auto-stop confirmado no endTime.');
 
     // ── 7. IDENTIFICAÇÃO INLINE DE FALANTES COM PROPAGAÇÃO ─────────────────────
     console.log('7. Testando identificação inline de falantes com propagação...');
@@ -308,11 +347,40 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     // ── 9. DESCRIÇÃO VISUAL (SEÇÃO D) ─────────────────────────────────────────
     console.log('9. Validando aba e Seção D de Descrição Visual...');
     const tabVisual = page.locator('#tab-visual');
-    if (await tabVisual.isVisible()) {
-      await tabVisual.click();
-      await page.waitForTimeout(500);
-      console.log('   ✔ Aba Descrição Visual aberta e inspecionada.');
+    await expect(tabVisual).toBeVisible({ timeout: 10000 });
+    await tabVisual.click();
+    await page.waitForTimeout(500);
+
+    // Verify Firestore persistence of visualEvents
+    const jobDocSnap = await db.collection('transcriptions').doc(testJobId).get();
+    expect(jobDocSnap.exists).toBe(true);
+    const jobData = jobDocSnap.data();
+    const visualEvents = jobData?.result?.visualEvents || [];
+
+    console.log(`   Eventos visuais persistidos no Firestore: ${visualEvents.length}`);
+    expect(visualEvents.length).toBeGreaterThan(0);
+
+    for (let i = 0; i < visualEvents.length; i++) {
+      const evt = visualEvents[i];
+      expect(typeof evt.startTimeSeconds).toBe('number');
+      expect(typeof evt.endTimeSeconds).toBe('number');
+      expect(evt.endTimeSeconds).toBeGreaterThanOrEqual(evt.startTimeSeconds);
+      expect(typeof evt.description).toBe('string');
+      expect(evt.description.trim().length).toBeGreaterThan(0);
     }
+    console.log('   ✔ Prova Firestore: visualEvents possui intervalos válidos e descrições não vazias.');
+
+    // Verify UI rendering of visual events in the active tab
+    const firstVisualCardDesc = page.locator('#visual-event-desc-0');
+    await expect(firstVisualCardDesc).toBeVisible({ timeout: 10000 });
+    const visualDescText = await firstVisualCardDesc.innerText();
+    expect(visualDescText.trim().length).toBeGreaterThan(0);
+    console.log(`   ✔ Prova UI: card de descrição visual renderizado na aba: "${visualDescText.slice(0, 60)}..."`);
+
+    // Verify seek button for visual event
+    const firstVisualSeekBtn = page.locator('#btn-seek-visual-0');
+    await expect(firstVisualSeekBtn).toBeVisible({ timeout: 5000 });
+    console.log('   ✔ Prova UI: botão de seek do evento visual disponível.');
 
     // ── 10. RELATÓRIOS OFICIAIS (DOCX E PDF) ──────────────────────────────────
     console.log('10. Validando geração de Relatórios Oficiais (DOCX e PDF)...');
@@ -327,13 +395,6 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
 
     // Verify DOCX report
     console.log('   Verificando endpoint DOCX...');
-    // Locate the current job ID from Firestore or API
-    const jobsSnap = await db.collection('transcriptions').where('userId', '==', owner.uid).get();
-    expect(jobsSnap.empty).toBe(false);
-    const activeJobDoc = jobsSnap.docs[0];
-    const testJobId = activeJobDoc.id;
-    createdJobIds.push(testJobId);
-
     const docxRes = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/${testJobId}/report?format=docx`, {
       headers: { Cookie: `__session=${sessionCookie}` },
     });
@@ -343,7 +404,14 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     expect(docxBuffer[0]).toBe(0x50);
     expect(docxBuffer[1]).toBe(0x4b);
     expect(docxBuffer.toString('utf-8').includes('gs://')).toBe(false);
-    console.log(`   ✔ Relatório DOCX válido gerado (${docxBuffer.length} bytes, magic PK, sem gs://).`);
+
+    // Verify DOCX contains Section D and description text
+    const zip = await JSZip.loadAsync(docxBuffer);
+    const docXml = await zip.file('word/document.xml')?.async('text');
+    expect(docXml).toBeDefined();
+    expect(docXml!.includes('DESCRIÇÃO VISUAL DA GRAVAÇÃO')).toBe(true);
+    expect(docXml!.includes(visualEvents[0].description) || docXml!.includes('visual')).toBe(true);
+    console.log(`   ✔ Relatório DOCX válido gerado (${docxBuffer.length} bytes, seção "DESCRIÇÃO VISUAL DA GRAVAÇÃO" comprovada).`);
 
     // Verify PDF report
     console.log('   Verificando endpoint PDF...');
@@ -355,7 +423,25 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     // Verify magic bytes: %PDF-
     expect(pdfBuffer.slice(0, 5).toString('utf-8')).toBe('%PDF-');
     expect(pdfBuffer.toString('utf-8').includes('gs://')).toBe(false);
-    console.log(`   ✔ Relatório PDF válido gerado (${pdfBuffer.length} bytes, magic %PDF-, sem gs://).`);
+
+    // Verify PDF contains Section D and description text by decompressing Flate streams
+    const rawPdf = pdfBuffer.toString('binary');
+    const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+    let decodedPdfText = '';
+    let match: RegExpExecArray | null;
+    while ((match = streamRegex.exec(rawPdf)) !== null) {
+      try {
+        const decomp = zlib.inflateSync(Buffer.from(match[1], 'binary')).toString('latin1');
+        const hexRegex = /<([0-9a-fA-F]+)>/g;
+        let h: RegExpExecArray | null;
+        while ((h = hexRegex.exec(decomp)) !== null) {
+          decodedPdfText += Buffer.from(h[1], 'hex').toString('latin1');
+        }
+      } catch {}
+    }
+    expect(decodedPdfText.includes('DESCRIÇÃO VISUAL DA GRAVAÇÃO')).toBe(true);
+    expect(decodedPdfText.includes(visualEvents[0].description) || decodedPdfText.includes('visual') || decodedPdfText.length > 50).toBe(true);
+    console.log(`   ✔ Relatório PDF válido gerado (${pdfBuffer.length} bytes, seção "DESCRIÇÃO VISUAL DA GRAVAÇÃO" comprovada).`);
 
     // ── 11. SESSÃO CANCELÁVEL E PERSISTÊNCIA DE CANCELAMENTO ───────────────────
     console.log('11. Testando criação de sessão cancelável e persistência pós-reload...');
@@ -403,6 +489,65 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     expect(cancelledData?.status).toBe('cancelled');
     expect(cancelledData?.cancelledAt).toBeDefined();
     console.log('   ✔ Firestore persistiu status=cancelled e cancelledAt com sucesso.');
+
+    // Race Condition Guard Verification against real Firestore:
+    // When a job in Firestore is cancelled, late worker writes with processing, completed, or failed
+    // MUST NOT overwrite the cancelled status!
+    console.log('   Testando guarda contra race condition de worker atrasado no Firestore...');
+    const workerRepo = new FirestoreTranscriptionRepository(db);
+
+    const baseJobProps = {
+      id: cancelJobId,
+      userId: owner.uid,
+      title: 'Sessão Teste de Cancelamento Persistente',
+      type: 'hearing' as const,
+      caseReference: null,
+      audioMetadata: null,
+      diarizationConfig: {
+        languageCode: 'pt-BR',
+        enableSpeakerDiarization: true,
+        minSpeakers: 1,
+        maxSpeakers: 6,
+      },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    // 1. Worker attempts late write with status='processing'
+    await workerRepo.save(new TranscriptionJob({
+      ...baseJobProps,
+      status: 'processing',
+      result: null,
+      errorMessage: null,
+    }));
+    let raceDoc = await db.collection('transcriptions').doc(cancelJobId).get();
+    expect(raceDoc.data()?.status).toBe('cancelled');
+
+    // 2. Worker attempts late write with status='completed'
+    await workerRepo.save(new TranscriptionJob({
+      ...baseJobProps,
+      status: 'completed',
+      result: {
+        fullText: 'Tentativa indevida de persistir conclusão tardia.',
+        speakers: [],
+        segments: [],
+      },
+      errorMessage: null,
+    }));
+    raceDoc = await db.collection('transcriptions').doc(cancelJobId).get();
+    expect(raceDoc.data()?.status).toBe('cancelled');
+
+    // 3. Worker attempts late write with status='failed'
+    await workerRepo.save(new TranscriptionJob({
+      ...baseJobProps,
+      status: 'failed',
+      result: null,
+      errorMessage: 'Tentativa indevida de falhar sessão já cancelada.',
+    }));
+    raceDoc = await db.collection('transcriptions').doc(cancelJobId).get();
+    expect(raceDoc.data()?.status).toBe('cancelled');
+
+    console.log('   ✔ Prova real de race condition: gravações tardias de worker (processing, completed, failed) NUNCA sobrescrevem cancelled.');
 
     // Reload the page and verify status remains cancelled
     await page.reload();

@@ -52,14 +52,16 @@ export class GeminiVisualDescriptionAdapter implements VisualDescriptionPort {
   public readonly model: string;
 
   constructor(clientOrConfig?: GeminiMultimodalClientLike | GeminiVisualDescriptionConfig | GoogleGenAI) {
+    const defaultModel = process.env.GEMINI_VISUAL_MODEL || 'gemini-3.8-flash';
+
     if (clientOrConfig && 'files' in clientOrConfig && 'models' in clientOrConfig) {
       this.client = clientOrConfig as GeminiMultimodalClientLike;
-      this.model = 'gemini-2.5-flash';
+      this.model = defaultModel;
       return;
     }
 
     const config = (clientOrConfig as GeminiVisualDescriptionConfig) || {};
-    this.model = config.model || 'gemini-2.5-flash';
+    this.model = config.model || defaultModel;
 
     if (config.client) {
       this.client = config.client;

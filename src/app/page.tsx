@@ -1643,6 +1643,8 @@ export default function DashboardPage() {
                                 {/* Clickable timestamp that seeks the player and auto-stops at endTime */}
                                 <button
                                   id={`btn-seek-seg-${seg.id}`}
+                                  data-start-time={seg.startTime}
+                                  data-end-time={seg.endTime}
                                   onClick={() => handlePlaySegment(seg.startTime, seg.endTime)}
                                   title={`Reproduzir trecho: ${formatTimeDisplay(seg.startTime)} → ${formatTimeDisplay(seg.endTime)}`}
                                   style={{
@@ -1928,6 +1930,8 @@ export default function DashboardPage() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                           <button
                             id={`btn-seek-visual-${idx}`}
+                            data-start-time={evt.startTimeSeconds}
+                            data-end-time={evt.endTimeSeconds}
                             onClick={() => handlePlaySegment(evt.startTimeSeconds, evt.endTimeSeconds)}
                             title={`Reproduzir trecho do evento: ${formatTimeDisplay(evt.startTimeSeconds)} → ${formatTimeDisplay(evt.endTimeSeconds)}`}
                             style={{
@@ -1964,7 +1968,7 @@ export default function DashboardPage() {
                           )}
                         </div>
 
-                        <p style={{ fontSize: '0.9rem', lineHeight: '1.5', color: '#e2e8f0', margin: 0 }}>
+                        <p id={`visual-event-desc-${idx}`} style={{ fontSize: '0.9rem', lineHeight: '1.5', color: '#e2e8f0', margin: 0 }}>
                           {evt.description}
                         </p>
 

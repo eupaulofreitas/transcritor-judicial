@@ -253,4 +253,71 @@ describe('FirestoreTranscriptionRepository', () => {
     );
     expect(remainingBlocks).toEqual(['transcriptions/job-retry-1/blocks/seg-1']);
   });
+
+  it('RACE CONDITION GUARD: should ignore late worker save (processing, completed, failed) when session is cancelled', async () => {
+    let commitCount = 0;
+    const mockDocRef = {
+      get: vi.fn(async () => ({
+        exists: true,
+        data: () => ({
+          id: 'job-race-01',
+          status: 'cancelled',
+          cancelledAt: Timestamp.now(),
+        }),
+      })),
+      collection: vi.fn(() => ({
+        listDocuments: vi.fn(async () => []),
+      })),
+    };
+
+    const mockBatch = {
+      set: vi.fn(() => {}),
+      commit: vi.fn(async () => {
+        commitCount++;
+      }),
+    };
+
+    const mockDb = {
+      collection: vi.fn(() => ({
+        doc: vi.fn(() => mockDocRef),
+      })),
+      batch: vi.fn(() => mockBatch),
+    } as unknown as Firestore;
+
+    const repository = new FirestoreTranscriptionRepository(mockDb);
+
+    const statusesToTest: Array<'processing' | 'completed' | 'failed'> = ['processing', 'completed', 'failed'];
+
+    for (const testStatus of statusesToTest) {
+      const lateWorkerJob = new TranscriptionJob({
+        id: 'job-race-01',
+        userId: 'user-race-test',
+        title: 'Audiência Cancelada pelo Usuário',
+        type: 'hearing',
+        status: testStatus,
+        caseReference: null,
+        audioMetadata: null,
+        diarizationConfig: {
+          languageCode: 'pt-BR',
+          enableSpeakerDiarization: true,
+          minSpeakers: 1,
+          maxSpeakers: 2,
+        },
+        result: testStatus === 'completed' ? {
+          fullText: 'Texto tardio do worker.',
+          speakers: [],
+          segments: [],
+        } : null,
+        errorMessage: testStatus === 'failed' ? 'Erro simulado no worker' : null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      await repository.save(lateWorkerJob);
+    }
+
+    // None of processing, completed, or failed must commit or overwrite cancelled
+    expect(commitCount).toBe(0);
+    expect(mockBatch.commit).not.toHaveBeenCalled();
+  });
 });
