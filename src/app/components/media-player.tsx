@@ -61,8 +61,6 @@ export function MediaPlayer({
   const [hasError, setHasError] = useState(false);
   const [isSessionError, setIsSessionError] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  // Whether the media element has loaded metadata (src is valid and accessible)
-  const [mediaReady, setMediaReady] = useState(false);
 
   const isVideo = audioMetadata.mimeType?.toLowerCase().includes('video');
 
@@ -90,7 +88,6 @@ export function MediaPlayer({
   // ── Reload when jobId changes or token becomes available (re-authentication)
   useEffect(() => {
     if (mediaRef.current && mediaSrc) {
-      setMediaReady(false);
       setHasError(false);
       setIsSessionError(false);
       setErrorMessage(null);
@@ -161,7 +158,6 @@ export function MediaPlayer({
     if (mediaDuration && !isNaN(mediaDuration) && mediaDuration > 0 && isFinite(mediaDuration)) {
       setDuration(mediaDuration);
     }
-    setMediaReady(true);
     setHasError(false);
     setIsSessionError(false);
     setErrorMessage(null);
@@ -179,7 +175,6 @@ export function MediaPlayer({
     // Only show error if we actually had a src set (token != null)
     if (!mediaSrc) return;
     setIsPlaying(false);
-    setMediaReady(false);
     try {
       const check = await fetch('/api/auth/session', { method: 'GET' });
       if (check.ok) {

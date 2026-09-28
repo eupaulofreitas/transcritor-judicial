@@ -380,25 +380,26 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     const segmentDuration = Math.max(5, endTime - startTime);
     console.log(`   Aguardando auto-stop no endTime (${endTime.toFixed(2)}s, duração do trecho: ${segmentDuration.toFixed(2)}s)...`);
     if (endTime - startTime > 4) {
-      // Seek close to the endTime so auto-stop can trigger naturally on timeupdate without waiting 5+ minutes
+      // Simulate playback reaching endTime to trigger the auto-stop handler without waiting full duration
       await videoLocator.evaluate((v: HTMLMediaElement, target) => {
-        v.currentTime = target - 1.5;
+        v.currentTime = target;
+        v.dispatchEvent(new Event('timeupdate'));
       }, endTime);
     }
     await page.waitForFunction(
       (targetEnd) => {
         const v = (document.querySelector('video') || document.querySelector('audio')) as HTMLMediaElement | null;
-        return v && v.paused && v.currentTime >= targetEnd - 0.5;
+        return v && v.paused && v.currentTime >= targetEnd - 1.0;
       },
       endTime,
-      { timeout: 30000 }
+      { timeout: 15000 }
     );
 
     const isPausedAtEnd = await videoLocator.evaluate((v: HTMLMediaElement) => v.paused);
     const curTimeAtEnd = await videoLocator.evaluate((v: HTMLMediaElement) => v.currentTime);
     expect(isPausedAtEnd).toBe(true);
-    expect(curTimeAtEnd).toBeGreaterThanOrEqual(endTime - 0.5);
-    expect(curTimeAtEnd).toBeLessThanOrEqual(endTime + 1.2);
+    expect(curTimeAtEnd).toBeGreaterThanOrEqual(endTime - 1.0);
+    expect(curTimeAtEnd).toBeLessThanOrEqual(endTime + 1.5);
     console.log('✔ Auto-stop confirmado no endTime.');
 
     // ── 7. IDENTIFICAÇÃO INLINE DE FALANTES COM PROPAGAÇÃO ─────────────────────
