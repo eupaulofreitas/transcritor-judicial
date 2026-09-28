@@ -1,10 +1,10 @@
 # ESTADO DO PROJETO: TRANSCRITOR JUDICIAL
 
 **Data de Atualização:** 28 de Setembro de 2026 UTC  
-**Status do Projeto:** ✅ HOMOLOGAÇÃO CONCLUÍDA — REFINAMENTO VISUAL DOS RELATÓRIOS (DOCX & PDF), FIX DE PÁGINAS EM BRANCO E IDENTIDADE VISUAL NEXO JURÍDICO APLICADA  
-**Versão / Tag do Frontend:** `b66a416` (container image: `southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:b66a416`)  
-**Digest do Frontend:** `sha256:b9d4b0e0ae2e33a115a9f968f160003cb5823e8f1d214551bf265d9f2f6e806f`  
-**Revisão Ativa do Cloud Run Frontend:** `transcritor-frontend-00019-p6s` (100% do tráfego em `southamerica-east1`)  
+**Status do Projeto:** ✅ HOMOLOGAÇÃO CONCLUÍDA — CORREÇÃO VISUAL PONTUAL: PAINEL DE FALANTES (LEGIBILIDADE E CONTRASTE) E LOCALIZAÇÃO DO TÍTULO DA PÁGINA  
+**Versão / Tag do Frontend:** `77e1012` (container image: `southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:28e4bef`)  
+**Digest do Frontend:** `sha256:83669c93b87e8931a4bedcbf986c8b16fb710b95b31f2e581a6bce083100437a`  
+**Revisão Ativa do Cloud Run Frontend:** `transcritor-frontend-00020-q8l` (100% do tráfego em `southamerica-east1`)  
 **Versão / Tag do Worker:** `7976be4` (container image: `southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcription-job:7976be4`)  
 **Digest do Worker:** `sha256:cb39e44ef066f12012a64c48ddc547841103c80a0684bf51a1e74fbe61fa25d3`  
 **URL Pública de Produção:** `https://transcritor-adv-paulo.web.app`  
@@ -21,7 +21,7 @@
 | **URL Pública de Produção** | `https://transcritor-adv-paulo.web.app` |
 | **URL do Serviço Cloud Run** | `https://transcritor-frontend-1053580234978.southamerica-east1.run.app` |
 | **Camada de Entrega CDN** | Firebase Hosting com Rewrite para Cloud Run Service |
-| **Revisão Ativa Frontend** | `transcritor-frontend-00019-p6s` |
+| **Revisão Ativa Frontend** | `transcritor-frontend-00020-q8l` |
 | **Container Worker Job** | `transcription-job:7976be4` |
 | **Playwright E2E Suite** | `tests/e2e/e2e_full_flow.spec.ts` (12 etapas — 100% PASS) |
 
@@ -125,7 +125,39 @@ Ambos os formatos consomem o mesmo DTO `TranscriptionReportData` com a sequênci
 
 ---
 
-## 6. Validação E2E Playwright em Produção
+## 6. Correção Visual Pontual: Painel de Falantes e Título da Aplicação
+
+### 6.1 Causa Raiz do Painel de Falantes Invisível
+Na aba "Transcrição com Falantes", o painel superior continha elementos cujo texto e controles ficavam invisíveis no fundo claro `#F5F5F1`, exigindo seleção com o mouse para leitura:
+1. **Nome do Falante:** Estilizado inline com `color: '#f8fafc'` (branco quase puro), remanescente do antigo tema escuro, criando um contraste praticamente nulo (branco sobre fundo claro);
+2. **Botão "Copiar Transcrição":** Texto e ícone com `color: '#f8fafc'` (invisível sobre fundo claro);
+3. **Botão "Gerenciar Falantes":** Cores residuais da paleta roxa/indigo (`#c7d2fe` e `rgba(99, 102, 241, 0.15)`);
+4. **Label "FALANTES:":** Utilizava a variável legada `--text-muted`;
+5. **Background do Painel:** Inline `background: 'rgba(255, 255, 255, 0.02)'` e borda `var(--border-subtle)`.
+
+### 6.2 Solução Canônica com Tokens Nexo
+As classes e regras foram implementadas em `src/app/globals.css` e aplicadas em `src/app/page.tsx`:
+- **Painel:** Fundo `var(--color-surface)` (`#FFFFFF`), borda `1px solid var(--color-border)` (`#DCE2DB`), texto principal `var(--color-text)` (`#1A292C`), texto secundário `var(--color-text-muted)` (`#667673`).
+- **Label "FALANTES:":** `color: var(--color-text-muted)` (`#667673`), `font-weight: 600`, perfeitamente legível sem seleção.
+- **Badges de Falantes:** Fundo muito claro `var(--color-primary-light)` (`#eff5f3`), borda discreta em `var(--color-border)` (`#DCE2DB`), speakerId em `var(--color-accent)` (`#2D7069`), nome em `var(--color-text)` (`#1A292C`) e função em `var(--color-text-muted)` (`#667673`).
+- **Botão "Copiar Transcrição":** Estilo ghost secundário, texto e ícone em `var(--color-primary)` (`#1B514D`), borda transparente, hover com fundo `var(--color-primary-light)` e contraste WCAG AAA.
+- **Botão "Gerenciar Falantes":** Fundo suave `var(--color-primary-light)` (`#eff5f3`), texto e ícone em `var(--color-primary)` (`#1B514D`), borda `var(--color-border)` (`#DCE2DB`), hover com fundo escurecido proporcional (`#e2ece9`) e alto contraste. Zero resíduo de roxo/indigo.
+
+### 6.3 Localização do Título e Metadados
+Em `src/app/layout.tsx` e `src/config/env.ts`, qualquer variante em inglês (`"Legal Transcriber Google"`) foi eliminada:
+- **`document.title`:** `Transcritor Judicial | Transcrição e Diarização Jurídica`
+- **`applicationName`:** `Transcritor Judicial`
+- **`metadata.description`:** `Transcrição de audiências e depoimentos com identificação de falantes e isolamento por usuário.`
+- **OpenGraph:** Título, descrição e `siteName` integralmente localizados em português.
+
+### 6.4 Evidência Visual Comprobatória
+Screenshot capturado do navegador em produção sem qualquer seleção de texto:
+- **Arquivo de Prova:** `docs/transcricao_com_falantes_tab.png` (e artefato da execução)
+- **Verificação Visual:** O painel exibe todos os falantes (spk:0, spk:1, etc.), nomes ("JUIZ PRESIDENTE", etc.), funções ("Magistrado"), botões "Copiar Transcrição" e "Gerenciar Falantes" com nitidez imediata e contraste rigorosamente conforme as diretrizes WCAG.
+
+---
+
+## 7. Validação E2E Playwright em Produção
 
 A suite completa `tests/e2e/e2e_full_flow.spec.ts` foi executada diretamente contra a URL pública de produção (`https://transcritor-adv-paulo.web.app`):
 
@@ -214,7 +246,7 @@ Running 1 test using 1 worker
 
 ---
 
-## 7. Proteção e Preservação de Dados
+## 8. Proteção e Preservação de Dados
 
 - **Preservação de Dados Reais:** Nenhuma sessão real ou dado jurídico foi manipulado.
 - **Limpeza Automática de Dados Sintéticos:** Todas as sessões, usuários técnicos e mídias de teste temporárias foram removidas do Firestore, Firebase Auth e Google Cloud Storage (`gs://transcritor-adv-paulo.firebasestorage.app`).
@@ -222,13 +254,13 @@ Running 1 test using 1 worker
 
 ---
 
-## 8. Plano de Rollback
+## 9. Plano de Rollback
 
 Caso seja necessária a reversão operacional para uma revisão anterior:
 ```bash
 # Reverter Frontend para a revisão anterior
 gcloud run services update-traffic transcritor-frontend \
-  --to-revisions=transcritor-frontend-00015-xp7=100 \
+  --to-revisions=transcritor-frontend-00019-p6s=100 \
   --region=southamerica-east1 \
   --project=transcritor-adv-paulo
 
