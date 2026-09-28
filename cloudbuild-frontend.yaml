@@ -3,9 +3,9 @@ steps:
     args:
       - 'build'
       - '-t'
-      - 'southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:2f80750'
+      - 'southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:5e653ad'
       - '-f'
       - 'Dockerfile.frontend'
       - '.'
 images:
-  - 'southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:2f80750'
+  - 'southamerica-east1-docker.pkg.dev/transcritor-adv-paulo/cloud-run-source-deploy/transcritor-frontend:5e653ad'
