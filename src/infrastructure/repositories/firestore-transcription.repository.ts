@@ -79,6 +79,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       cancellationRequested: data.cancellationRequested ?? false,
       deletionRequested: data.deletionRequested ?? false,
       cancelledAt: data.cancelledAt ? Timestamp.fromDate(new Date(data.cancelledAt)) : null,
+      completedAt: data.completedAt ? Timestamp.fromDate(new Date(data.completedAt)) : null,
       errorMessage: data.errorMessage ?? null,
       includeVisualDescription: data.includeVisualDescription ?? false,
       visualDescriptionStatus: data.visualDescriptionStatus ?? null,
@@ -357,6 +358,11 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
         ? data.cancelledAt.toDate()
         : data.cancelledAt
         ? new Date(data.cancelledAt)
+        : null,
+      completedAt: data.completedAt instanceof Timestamp
+        ? data.completedAt.toDate()
+        : data.completedAt
+        ? new Date(data.completedAt)
         : null,
       errorMessage: data.errorMessage ?? null,
       includeVisualDescription: Boolean(data.includeVisualDescription),

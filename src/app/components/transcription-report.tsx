@@ -97,15 +97,15 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
   return (
     <div
       style={{
-        background: 'rgba(15, 23, 42, 0.6)',
-        backdropFilter: 'blur(10px)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        borderRadius: '12px',
-        padding: '24px 28px',
+        background: 'var(--color-surface)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-lg)',
+        boxShadow: 'var(--shadow-card)',
+        padding: '28px 32px',
         display: 'flex',
         flexDirection: 'column',
         gap: '24px',
-        color: '#f8fafc',
+        color: 'var(--color-text)',
       }}
     >
       {/* Top Action Header */}
@@ -115,21 +115,26 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '12px',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-          paddingBottom: '16px',
+          gap: '14px',
+          borderBottom: '1px solid var(--color-border-subtle)',
+          paddingBottom: '18px',
         }}
       >
         <div>
-          <div style={{ fontSize: '0.72rem', letterSpacing: '0.08em', color: '#818cf8', fontWeight: 700 }}>
+          <div style={{ fontSize: '0.74rem', letterSpacing: '0.12em', color: 'var(--color-primary)', fontWeight: 700 }}>
             {reportData.title}
           </div>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '2px 0 0', color: '#f8fafc' }}>
+          <h2 style={{ fontSize: '1.3rem', fontWeight: 700, margin: '2px 0 0', color: 'var(--color-text)' }}>
             {reportData.subtitle}
           </h2>
+          {reportData.session.caseReference && (
+            <div style={{ fontSize: '0.84rem', color: 'var(--color-primary)', fontWeight: 600, marginTop: '2px' }}>
+              Processo: {reportData.session.caseReference}
+            </div>
+          )}
         </div>
 
-        {/* Action Buttons: Only DOCX and PDF */}
+        {/* Action Buttons: DOCX and PDF */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
           {!isCompleted && (
             <div
@@ -139,10 +144,10 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
                 alignItems: 'center',
                 gap: '8px',
                 padding: '6px 12px',
-                borderRadius: '6px',
-                background: 'rgba(234, 179, 8, 0.12)',
-                border: '1px solid rgba(234, 179, 8, 0.25)',
-                color: '#fde047',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--color-warning-bg)',
+                border: '1px solid var(--color-warning-border)',
+                color: 'var(--color-warning)',
                 fontSize: '0.8rem',
                 fontWeight: 500,
               }}
@@ -162,16 +167,16 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              background: !isCompleted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(59, 130, 246, 0.15)',
-              border: !isCompleted ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid rgba(59, 130, 246, 0.35)',
-              borderRadius: '6px',
-              padding: '7px 14px',
-              color: !isCompleted ? '#64748b' : '#93c5fd',
-              fontSize: '0.8rem',
+              background: !isCompleted ? 'transparent' : 'var(--color-surface)',
+              border: !isCompleted ? '1px solid var(--color-border)' : '1px solid var(--color-primary)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '8px 16px',
+              color: !isCompleted ? 'var(--color-text-muted)' : 'var(--color-primary)',
+              fontSize: '0.82rem',
               fontWeight: 600,
               cursor: !isCompleted || isDownloadingDocx ? 'not-allowed' : 'pointer',
               opacity: !isCompleted ? 0.6 : 1,
-              transition: 'background 0.15s ease',
+              transition: 'all 0.15s ease',
             }}
           >
             <FileText size={15} />
@@ -188,12 +193,12 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              background: !isCompleted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(239, 68, 68, 0.15)',
-              border: !isCompleted ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid rgba(239, 68, 68, 0.35)',
-              borderRadius: '6px',
-              padding: '7px 14px',
-              color: !isCompleted ? '#64748b' : '#fca5a5',
-              fontSize: '0.8rem',
+              background: !isCompleted ? 'var(--color-border)' : 'var(--color-primary)',
+              border: '1px solid var(--color-primary)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '8px 16px',
+              color: '#ffffff',
+              fontSize: '0.82rem',
               fontWeight: 600,
               cursor: !isCompleted || isDownloadingPdf ? 'not-allowed' : 'pointer',
               opacity: !isCompleted ? 0.6 : 1,
@@ -213,10 +218,10 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
             alignItems: 'center',
             gap: '8px',
             padding: '10px 14px',
-            borderRadius: '8px',
-            background: 'rgba(239, 68, 68, 0.15)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: '#f87171',
+            borderRadius: 'var(--radius-sm)',
+            background: 'var(--color-danger-bg)',
+            border: '1px solid var(--color-danger-border)',
+            color: 'var(--color-danger)',
             fontSize: '0.82rem',
           }}
         >
@@ -225,92 +230,92 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
         </div>
       )}
 
-      {/* A. Dados da Sessão */}
+      {/* A. DADOS DO ATO */}
       <section>
-        <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
-          A. Dados da Sessão
+        <h3 style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.04em' }}>
+          A. DADOS DO ATO
         </h3>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
             gap: '12px',
-            background: 'rgba(255, 255, 255, 0.02)',
-            border: '1px solid rgba(255, 255, 255, 0.06)',
-            borderRadius: '8px',
-            padding: '14px 16px',
-            fontSize: '0.82rem',
+            background: 'var(--color-surface-elevated)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-sm)',
+            padding: '16px 18px',
+            fontSize: '0.83rem',
           }}
         >
-          <div>
-            <span style={{ color: '#64748b' }}>Título: </span>
-            <span style={{ fontWeight: 600 }}>{reportData.session.title}</span>
-          </div>
-          <div>
-            <span style={{ color: '#64748b' }}>Tipo de Ato: </span>
-            <span style={{ fontWeight: 600 }}>{reportData.session.typeLabel}</span>
-          </div>
           {reportData.session.caseReference && (
             <div>
-              <span style={{ color: '#64748b' }}>Processo / Referência: </span>
-              <span style={{ fontWeight: 600 }}>{reportData.session.caseReference}</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>Processo / Referência: </span>
+              <span style={{ fontWeight: 700, color: 'var(--color-primary)' }}>{reportData.session.caseReference}</span>
             </div>
           )}
-          {reportData.session.context && (
-            <div style={{ gridColumn: 'span 2' }}>
-              <span style={{ color: '#64748b' }}>Contexto: </span>
-              <span style={{ color: '#e2e8f0' }}>{reportData.session.context}</span>
-            </div>
-          )}
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>Título da Sessão: </span>
+            <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{reportData.session.title}</span>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>Tipo do Ato: </span>
+            <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{reportData.session.typeLabel}</span>
+          </div>
           {reportData.session.eventDate && (
             <div>
-              <span style={{ color: '#64748b' }}>Data da Audiência / Evento: </span>
-              <span style={{ fontWeight: 600 }}>{reportData.session.eventDate}</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>Data da Audiência: </span>
+              <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{reportData.session.eventDate}</span>
             </div>
           )}
           <div>
-            <span style={{ color: '#64748b' }}>Arquivo: </span>
-            <span style={{ fontWeight: 600 }}>{reportData.session.originalFileName}</span>
+            <span style={{ color: 'var(--color-text-muted)' }}>Duração Real: </span>
+            <span style={{ fontWeight: 600, color: 'var(--color-accent)' }}>{reportData.session.durationFormatted}</span>
           </div>
           <div>
-            <span style={{ color: '#64748b' }}>Data de Envio: </span>
-            <span>{reportData.session.createdAtFormatted}</span>
-          </div>
-          {reportData.session.completedAtFormatted && (
-            <div>
-              <span style={{ color: '#64748b' }}>Data de Conclusão: </span>
-              <span>{reportData.session.completedAtFormatted}</span>
-            </div>
-          )}
-          <div>
-            <span style={{ color: '#64748b' }}>Duração Total: </span>
-            <span style={{ fontWeight: 600, color: '#38bdf8' }}>{reportData.session.durationFormatted}</span>
-          </div>
-          <div>
-            <span style={{ color: '#64748b' }}>Idioma: </span>
+            <span style={{ color: 'var(--color-text-muted)' }}>Idioma: </span>
             <span>{reportData.session.languageCode}</span>
           </div>
           <div>
-            <span style={{ color: '#64748b' }}>Status da Sessão: </span>
-            <span style={{ color: '#4ade80', fontWeight: 600 }}>{reportData.session.statusLabel}</span>
+            <span style={{ color: 'var(--color-text-muted)' }}>Arquivo Original: </span>
+            <span style={{ fontWeight: 500 }}>{reportData.session.originalFileName}</span>
           </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>Data de Envio: </span>
+            <span>{reportData.session.createdAtFormatted}</span>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>Data de Conclusão: </span>
+            <span style={{ fontWeight: reportData.session.completedAtFormatted && reportData.session.completedAtFormatted !== 'Não registrado' ? 600 : 400 }}>
+              {reportData.session.completedAtFormatted || 'Não registrado'}
+            </span>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)' }}>Status: </span>
+            <span style={{ color: 'var(--color-success)', fontWeight: 600 }}>{reportData.session.statusLabel}</span>
+          </div>
+          {reportData.session.context && (
+            <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--color-border-subtle)', paddingTop: '8px', marginTop: '4px' }}>
+              <span style={{ color: 'var(--color-text-muted)' }}>Contexto: </span>
+              <span style={{ color: 'var(--color-text)' }}>{reportData.session.context}</span>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* B. Participantes Identificados */}
+      {/* B. PARTICIPANTES */}
       <section>
-        <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
-          B. Participantes Identificados
+        <h3 style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.04em' }}>
+          B. PARTICIPANTES
         </h3>
-        <div style={{ overflowX: 'auto', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '8px' }}>
+        <div style={{ overflowX: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', textAlign: 'left' }}>
             <thead>
-              <tr style={{ background: 'rgba(255, 255, 255, 0.05)', color: '#94a3b8' }}>
-                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Falante Técnico</th>
-                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Nome Identificado</th>
-                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Função</th>
-                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Observações</th>
-                <th style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>Status</th>
+              <tr style={{ background: 'var(--color-surface-elevated)', color: 'var(--color-text)' }}>
+                <th style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)' }}>Falante</th>
+                <th style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)' }}>Nome Identificado</th>
+                <th style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)' }}>Função</th>
+                <th style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)' }}>Observações</th>
+                <th style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)' }}>Validação</th>
               </tr>
             </thead>
             <tbody>
@@ -319,38 +324,38 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
                   <tr
                     key={spk.speakerId}
                     style={{
-                      borderBottom: idx < reportData.participants.length - 1 ? '1px solid rgba(255, 255, 255, 0.04)' : 'none',
-                      background: idx % 2 === 0 ? 'transparent' : 'rgba(255, 255, 255, 0.015)',
+                      borderBottom: idx < reportData.participants.length - 1 ? '1px solid var(--color-border-subtle)' : 'none',
+                      background: idx % 2 === 0 ? 'transparent' : 'var(--color-surface-elevated)',
                     }}
                   >
-                    <td style={{ padding: '10px 14px', fontFamily: 'monospace', color: '#a5b4fc' }}>{spk.technicalLabel}</td>
+                    <td style={{ padding: '10px 14px', fontFamily: 'monospace', color: 'var(--color-accent)', fontWeight: 600 }}>{spk.technicalLabel}</td>
                     <td
                       style={{
                         padding: '10px 14px',
                         fontWeight: spk.displayName === 'Não identificado' ? 400 : 600,
-                        color: spk.displayName === 'Não identificado' ? '#94a3b8' : '#f8fafc',
+                        color: spk.displayName === 'Não identificado' ? 'var(--color-text-muted)' : 'var(--color-text)',
                         fontStyle: spk.displayName === 'Não identificado' ? 'italic' : 'normal',
                       }}
                     >
                       {spk.displayName}
                     </td>
-                    <td style={{ padding: '10px 14px', color: '#cbd5e1' }}>{spk.role || 'Não informada'}</td>
-                    <td style={{ padding: '10px 14px', color: '#94a3b8' }}>{spk.notes || '—'}</td>
+                    <td style={{ padding: '10px 14px', color: 'var(--color-text)' }}>{spk.role || '—'}</td>
+                    <td style={{ padding: '10px 14px', color: 'var(--color-text-muted)' }}>{spk.notes || '—'}</td>
                     <td style={{ padding: '10px 14px' }}>
                       {spk.manuallyConfirmed ? (
-                        <span style={{ color: '#4ade80', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ color: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
                           <ShieldCheck size={14} /> Confirmado
                         </span>
                       ) : (
-                        <span style={{ color: '#64748b' }}>Automático</span>
+                        <span style={{ color: 'var(--color-text-subtle)' }}>Automático</span>
                       )}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} style={{ padding: '12px 14px', color: '#64748b', fontStyle: 'italic' }}>
-                    Nenhum falante registrado.
+                  <td colSpan={5} style={{ padding: '12px 14px', color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
+                    Nenhum participante identificado.
                   </td>
                 </tr>
               )}
@@ -359,22 +364,22 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
         </div>
       </section>
 
-      {/* C. Transcrição Cronológica */}
+      {/* C. TRANSCRIÇÃO CRONOLÓGICA */}
       <section>
-        <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
-          C. Transcrição Cronológica
+        <h3 style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.04em' }}>
+          C. TRANSCRIÇÃO CRONOLÓGICA
         </h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {reportData.segments.length > 0 ? (
             reportData.segments.map((seg) => (
               <div
                 key={seg.id}
                 style={{
-                  background: seg.needsReview ? 'rgba(245, 158, 11, 0.06)' : 'rgba(255, 255, 255, 0.02)',
+                  background: seg.needsReview ? 'var(--color-warning-bg)' : 'var(--color-surface)',
                   border: seg.needsReview
-                    ? '1px solid rgba(245, 158, 11, 0.25)'
-                    : '1px solid rgba(255, 255, 255, 0.06)',
-                  borderRadius: '8px',
+                    ? '1px solid var(--color-warning-border)'
+                    : '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-sm)',
                   padding: '14px 18px',
                   display: 'flex',
                   flexDirection: 'column',
@@ -388,54 +393,59 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
                         fontFamily: 'monospace',
                         fontSize: '0.74rem',
                         fontWeight: 700,
-                        background: 'rgba(99, 102, 241, 0.2)',
-                        color: '#a5b4fc',
-                        padding: '2px 8px',
-                        borderRadius: '4px',
+                        color: 'var(--color-primary)',
+                        padding: '2px 0',
                       }}
                     >
                       [{seg.timeRangeFormatted}]
                     </span>
-                    <span style={{ fontWeight: 600, fontSize: '0.88rem', color: '#f8fafc' }}>
-                      {seg.speakerHeader}
+                    <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--color-text)' }}>
+                      {seg.speakerName}
                     </span>
+                    {seg.role && (
+                      <span style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+                        — {seg.role}
+                      </span>
+                    )}
                   </div>
 
                   {seg.needsReview && (
                     <span
                       style={{
                         fontSize: '0.72rem',
-                        background: 'rgba(245, 158, 11, 0.2)',
-                        color: '#f59e0b',
-                        padding: '2px 6px',
-                        borderRadius: '4px',
+                        background: 'var(--color-warning-bg)',
+                        color: 'var(--color-warning)',
+                        border: '1px solid var(--color-warning-border)',
+                        padding: '2px 8px',
+                        borderRadius: 'var(--radius-sm)',
                         display: 'flex',
                         alignItems: 'center',
                         gap: '4px',
+                        fontWeight: 600,
                       }}
                     >
-                      <AlertTriangle size={12} /> Revisão Sugerida
+                      <AlertTriangle size={12} /> Requer Revisão
                     </span>
                   )}
                 </div>
 
-                <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: '1.6', color: '#e2e8f0', whiteSpace: 'pre-wrap' }}>
+                <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: '1.5', color: 'var(--color-text)', whiteSpace: 'pre-wrap' }}>
                   {seg.text}
                 </p>
               </div>
             ))
           ) : (
-            <div style={{ padding: '16px', color: '#64748b', fontStyle: 'italic' }}>
-              Nenhum segmento transcrito disponível.
+            <div style={{ padding: '16px', color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
+              Nenhuma transcrição disponível.
             </div>
           )}
         </div>
       </section>
 
-      {/* D. Descrição Visual da Gravação */}
+      {/* D. DESCRIÇÃO VISUAL DA GRAVAÇÃO */}
       <section>
-        <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
-          D. Descrição Visual da Gravação
+        <h3 style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.04em' }}>
+          D. DESCRIÇÃO VISUAL DA GRAVAÇÃO
         </h3>
         {reportData.visualEvents && reportData.visualEvents.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -443,26 +453,35 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
               <div
                 key={idx}
                 style={{
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  border: ve.needsReview ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
-                  borderRadius: '8px',
+                  background: 'var(--color-surface)',
+                  border: ve.needsReview ? '1px solid var(--color-warning-border)' : '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-sm)',
                   padding: '12px 16px',
-                  fontSize: '0.82rem',
+                  fontSize: '0.84rem',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                  <span style={{ fontFamily: 'monospace', color: '#a5b4fc', fontWeight: 600 }}>
+                  <span style={{ fontFamily: 'monospace', color: 'var(--color-primary)', fontWeight: 700 }}>
                     [{ve.timeRangeFormatted}]
                   </span>
                   {ve.needsReview && (
-                    <span style={{ color: '#f59e0b', fontSize: '0.72rem', background: 'rgba(245, 158, 11, 0.15)', padding: '2px 6px', borderRadius: '4px' }}>
+                    <span style={{ color: 'var(--color-warning)', fontSize: '0.72rem', background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning-border)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
                       Requer Revisão
                     </span>
                   )}
                 </div>
-                <div style={{ color: '#e2e8f0' }}>{ve.description}</div>
+                <div style={{ color: 'var(--color-text)' }}>{ve.description}</div>
                 {ve.visibleText && (
-                  <div style={{ color: '#94a3b8', fontStyle: 'italic', marginTop: '4px' }}>
+                  <div
+                    style={{
+                      borderLeft: '2px solid var(--color-accent)',
+                      paddingLeft: '10px',
+                      color: 'var(--color-accent)',
+                      fontStyle: 'italic',
+                      marginTop: '6px',
+                      fontSize: '0.82rem',
+                    }}
+                  >
                     Texto legível na tela: &ldquo;{ve.visibleText}&rdquo;
                   </div>
                 )}
@@ -470,23 +489,23 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
             ))}
           </div>
         ) : (
-          <div style={{ padding: '12px 16px', color: '#64748b', fontStyle: 'italic', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.06)', fontSize: '0.82rem' }}>
+          <div style={{ padding: '12px 16px', color: 'var(--color-text-muted)', fontStyle: 'italic', background: 'var(--color-surface-elevated)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', fontSize: '0.82rem' }}>
             Nenhuma descrição visual registrada ou solicitada para esta gravação.
           </div>
         )}
       </section>
 
-      {/* E. Trechos para Revisão */}
+      {/* E. TRECHOS PARA REVISÃO HUMANA */}
       <section>
-        <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '10px' }}>
-          E. Trechos para Revisão Humana
+        <h3 style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--color-warning)', textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.04em' }}>
+          E. TRECHOS PARA REVISÃO HUMANA
         </h3>
         {reportData.reviewItems.length > 0 ? (
           <div
             style={{
-              background: 'rgba(245, 158, 11, 0.05)',
-              border: '1px solid rgba(245, 158, 11, 0.2)',
-              borderRadius: '8px',
+              background: 'var(--color-warning-bg)',
+              border: '1px solid var(--color-warning-border)',
+              borderRadius: 'var(--radius-sm)',
               padding: '16px',
               display: 'flex',
               flexDirection: 'column',
@@ -494,24 +513,24 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
             }}
           >
             {reportData.reviewItems.map((item, idx) => (
-              <div key={idx} style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                <span style={{ fontFamily: 'monospace', color: '#f59e0b', fontWeight: 600, whiteSpace: 'nowrap' }}>
+              <div key={idx} style={{ fontSize: '0.83rem', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                <span style={{ fontFamily: 'monospace', color: 'var(--color-warning)', fontWeight: 700, whiteSpace: 'nowrap' }}>
                   [{item.timeRangeFormatted}]
                 </span>
-                <span style={{ fontWeight: 600, color: '#f8fafc' }}>{item.speakerName}:</span>
-                <span style={{ color: '#cbd5e1', fontStyle: 'italic' }}>&ldquo;{item.text}&rdquo;</span>
+                <span style={{ fontWeight: 700, color: 'var(--color-text)' }}>{item.speakerName}:</span>
+                <span style={{ color: 'var(--color-text)', fontStyle: 'italic' }}>&ldquo;{item.text}&rdquo;</span>
               </div>
             ))}
           </div>
         ) : (
           <div
             style={{
-              background: 'rgba(255, 255, 255, 0.02)',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
-              borderRadius: '8px',
+              background: 'var(--color-surface-elevated)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 'var(--radius-sm)',
               padding: '12px 16px',
               fontSize: '0.82rem',
-              color: '#94a3b8',
+              color: 'var(--color-text-muted)',
               fontStyle: 'italic',
             }}
           >
@@ -520,31 +539,32 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
         )}
       </section>
 
-      {/* F. Observação Legal Obrigatória */}
+      {/* F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA */}
       <section
         style={{
-          background: 'rgba(99, 102, 241, 0.08)',
-          border: '1px solid rgba(99, 102, 241, 0.25)',
-          borderRadius: '8px',
+          background: 'var(--color-surface-elevated)',
+          border: '1px solid var(--color-border)',
+          borderLeft: '3px solid var(--color-primary)',
+          borderRadius: 'var(--radius-sm)',
           padding: '14px 18px',
         }}
       >
-        <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: '#a5b4fc', textTransform: 'uppercase', margin: '0 0 6px 0' }}>
-          F. Observação Legal Obrigatória
+        <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)', textTransform: 'uppercase', margin: '0 0 6px 0', letterSpacing: '0.04em' }}>
+          F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA
         </h4>
-        <p style={{ margin: 0, fontSize: '0.82rem', lineHeight: '1.5', color: '#cbd5e1', fontStyle: 'italic' }}>
+        <p style={{ margin: 0, fontSize: '0.82rem', lineHeight: '1.5', color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
           {reportData.mandatoryNotice}
         </p>
       </section>
 
-      {/* G. Metadados Técnicos (Collapsible) */}
-      <section style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '16px' }}>
+      {/* G. METADADOS TÉCNICOS (Collapsible) */}
+      <section style={{ borderTop: '1px solid var(--color-border-subtle)', paddingTop: '16px' }}>
         <button
           onClick={() => setTechnicalOpen((prev) => !prev)}
           style={{
             background: 'transparent',
             border: 'none',
-            color: '#94a3b8',
+            color: 'var(--color-text-muted)',
             fontSize: '0.82rem',
             fontWeight: 600,
             display: 'flex',
@@ -555,7 +575,7 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
           }}
         >
           {technicalOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          <span>G. Metadados Técnicos (Auditoria e Nuvem)</span>
+          <span>G. METADADOS TÉCNICOS</span>
         </button>
 
         {technicalOpen && (
@@ -565,30 +585,36 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
               gap: '10px',
-              background: 'rgba(0, 0, 0, 0.25)',
-              padding: '12px 14px',
-              borderRadius: '6px',
+              background: 'var(--color-surface-elevated)',
+              border: '1px solid var(--color-border)',
+              padding: '14px 16px',
+              borderRadius: 'var(--radius-sm)',
               fontSize: '0.78rem',
-              fontFamily: 'monospace',
-              color: '#94a3b8',
+              color: 'var(--color-text-muted)',
             }}
           >
             <div>
-              <span>ID: </span>
-              <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.id}</span>
+              <span>ID da Sessão: </span>
+              <span style={{ color: 'var(--color-text)', fontFamily: 'monospace' }}>{reportData.technicalMetadata.id}</span>
             </div>
             <div>
-              <span>Tamanho: </span>
-              <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.fileSizeFormatted}</span>
+              <span>Tamanho do Arquivo: </span>
+              <span style={{ color: 'var(--color-text)' }}>{reportData.technicalMetadata.fileSizeFormatted}</span>
             </div>
             <div>
-              <span>MIME: </span>
-              <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.mimeType}</span>
+              <span>Tipo MIME: </span>
+              <span style={{ color: 'var(--color-text)' }}>{reportData.technicalMetadata.mimeType}</span>
             </div>
             {reportData.technicalMetadata.sampleRateHertz && (
               <div>
-                <span>Amostragem: </span>
-                <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.sampleRateHertz} Hz</span>
+                <span>Taxa de Amostragem: </span>
+                <span style={{ color: 'var(--color-text)' }}>{reportData.technicalMetadata.sampleRateHertz} Hz</span>
+              </div>
+            )}
+            {reportData.technicalMetadata.channels && (
+              <div>
+                <span>Canais de Áudio: </span>
+                <span style={{ color: 'var(--color-text)' }}>{reportData.technicalMetadata.channels}</span>
               </div>
             )}
           </div>

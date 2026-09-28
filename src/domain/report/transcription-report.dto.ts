@@ -123,7 +123,7 @@ export function buildTranscriptionReportData(job: TranscriptionJobProps): Transc
   const createdDate = formatDateTimeCuiaba(job.createdAt);
   const completedDate =
     job.status === 'completed'
-      ? formatDateTimeCuiaba(job.updatedAt)
+      ? (job.completedAt ? formatDateTimeCuiaba(job.completedAt) : 'Não registrado')
       : null;
 
   const rawSpeakers = job.result?.speakers || [];

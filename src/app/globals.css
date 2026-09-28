@@ -1,35 +1,81 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap');
+
 :root {
-  --bg-primary: #07090e;
-  --bg-secondary: #0d121f;
-  --bg-surface: rgba(18, 24, 38, 0.7);
-  --bg-surface-hover: rgba(27, 36, 56, 0.85);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(99, 102, 241, 0.5);
-  
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  /* Nexo Jurídico Canonical Chromatic Identity */
+  --color-bg: #f5f5f1;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #fafbf9;
+  --color-border: #dce2db;
+  --color-border-subtle: #edf0ec;
 
-  --accent-primary: #6366f1;
-  --accent-gradient: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
-  --cyan-gradient: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
+  --color-text: #1a292c;
+  --color-text-muted: #667673;
+  --color-text-subtle: #8a9792;
 
-  --color-judge: #a855f7;
-  --color-prosecutor: #3b82f6;
-  --color-defense: #f59e0b;
-  --color-plaintiff: #ec4899;
-  --color-witness: #10b981;
-  --color-defendant: #ef4444;
-  --color-clerk: #8b5cf6;
+  --color-primary: #1b514d;
+  --color-primary-hover: #153f3b;
+  --color-primary-light: #eff5f3;
 
-  --font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --color-accent: #2d7069;
+  --color-accent-hover: #2b6c62;
+
+  --color-gold: #b59b69;
+  --color-gold-hover: #8b7754;
+  --color-gold-light: #faf7ed;
+
+  --color-sidebar: #14252b;
+  --color-sidebar-text: #e7eeeb;
+  --color-sidebar-muted: #829a99;
+  --color-sidebar-item: #b7c5c4;
+  --color-sidebar-hover: #22373b;
+  --color-sidebar-border: #34484b;
+
+  --color-success: #3c7350;
+  --color-success-bg: #eff7f0;
+  --color-success-border: #c8ded1;
+
+  --color-warning: #8b7248;
+  --color-warning-bg: #faf7ed;
+  --color-warning-border: #e3d6ba;
+
+  --color-danger: #875442;
+  --color-danger-bg: #fff6f2;
+  --color-danger-border: #e5c7bc;
+
+  --color-focus: #2d7069;
+  --focus-ring: 0 0 0 2px rgba(45, 112, 105, 0.25);
+
+  /* Legal Roles (Harmonized with Nexo palette) */
+  --color-judge: #1b514d;
+  --color-prosecutor: #2d7069;
+  --color-defense: #8b7248;
+  --color-plaintiff: #52645b;
+  --color-witness: #3c7350;
+  --color-defendant: #875442;
+  --color-clerk: #667673;
+
+  /* Aliases for compatibility */
+  --bg-primary: var(--color-bg);
+  --bg-secondary: var(--color-surface-elevated);
+  --bg-surface: var(--color-surface);
+  --bg-surface-hover: var(--color-surface-elevated);
+  --border-subtle: var(--color-border);
+  --border-focus: var(--color-focus);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-muted);
+  --text-muted: var(--color-text-subtle);
+  --accent-primary: var(--color-primary);
+
+  --font-family: 'DM Sans', var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: 'Libre Baskerville', Georgia, serif;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --radius-full: 9999px;
 
-  --shadow-glow: 0 0 30px rgba(99, 102, 241, 0.15);
-  --shadow-card: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  --shadow-sm: 0 1px 3px rgba(20, 37, 43, 0.04);
+  --shadow-card: 0 2px 8px rgba(20, 37, 43, 0.04), 0 1px 2px rgba(20, 37, 43, 0.02);
+  --shadow-elevated: 0 10px 25px rgba(20, 37, 43, 0.07);
 }
 
 * {
@@ -39,8 +85,8 @@
 }
 
 html, body {
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
+  background-color: var(--color-bg);
+  color: var(--color-text);
   font-family: var(--font-family);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
@@ -48,36 +94,33 @@ html, body {
 }
 
 body {
-  background-image: 
-    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(99, 102, 241, 0.18), transparent 70%),
-    radial-gradient(circle 600px at 100% 40%, rgba(6, 182, 212, 0.08), transparent 60%);
+  background-color: var(--color-bg);
+  background-image: radial-gradient(circle at 50% 0%, rgba(27, 81, 77, 0.04) 0%, transparent 60%);
   background-attachment: fixed;
 }
 
-/* Glassmorphism card */
-.glass-panel {
-  background: var(--bg-surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--border-subtle);
+/* Card / Panel */
+.glass-panel, .card-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
 }
 
-/* Scrollbar */
+/* Scrollbar in sober palette */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--color-border-subtle);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--color-border);
   border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: var(--color-text-subtle);
 }
 
 /* Badges */
@@ -89,43 +132,44 @@ body {
   border-radius: var(--radius-full);
   font-size: 0.75rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
 }
 
 .badge-hearing {
-  background: rgba(99, 102, 241, 0.15);
-  color: #a5b4fc;
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  border: 1px solid rgba(27, 81, 77, 0.25);
 }
 
 .badge-deposition {
-  background: rgba(16, 185, 129, 0.15);
-  color: #6ee7b7;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid var(--color-success-border);
 }
 
 .badge-interrogation {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fcd34d;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--color-warning-border);
 }
 
 .badge-completed {
-  background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid var(--color-success-border);
 }
 
 .badge-processing {
-  background: rgba(245, 158, 11, 0.2);
-  color: #fbbf24;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--color-warning-border);
   animation: pulse 2s infinite ease-in-out;
 }
 
 /* Animations */
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.55; }
 }
 
 @keyframes fadeIn {

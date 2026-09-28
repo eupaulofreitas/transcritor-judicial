@@ -16,10 +16,21 @@ import {
 } from 'docx';
 import { TranscriptionReportData } from '@/domain/report/transcription-report.dto';
 
+// Nexo Jurídico Canonical Palette Accents for Legal Reports (on White Background)
+const HEX_PRIMARY = '1B514D'; // Deep forest teal (Nexo primary)
+const HEX_ACCENT = '2D7069'; // Secondary teal
+const HEX_GOLD = '8B7248'; // Muted gold / amber for review / highlights
+const HEX_TEXT = '1A292C'; // Ink text
+const HEX_MUTED = '667673'; // Slate muted text
+const HEX_BORDER = 'DCE2DB'; // Clean border
+const HEX_TABLE_HEAD = 'EFF3F1'; // Very subtle table header tint
+const HEX_CALLOUT_BG = 'F5F6F4'; // Subtle legal notice background
+const HEX_SHADING_LIGHT = 'F9FAF9'; // Subtle row background
+
 const BORDER_LIGHT = {
   style: BorderStyle.SINGLE,
   size: 1,
-  color: 'CBD5E1',
+  color: HEX_BORDER,
 };
 
 const BORDER_NONE = {
@@ -38,81 +49,124 @@ const CELL_MARGINS = {
 export async function generateDocxReport(data: TranscriptionReportData): Promise<Buffer> {
   const children: (Paragraph | Table)[] = [];
 
-  // Header Titles
+  // ── CABEÇALHO DISCRETO & OFICIAL ──────────────────────────────────────────
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 80 },
+      spacing: { after: 60 },
+      keepNext: true,
       children: [
         new TextRun({
-          text: data.title,
+          text: 'TRANSCRITOR JUDICIAL',
           font: 'Arial',
-          size: 22, // 11pt
+          size: 20, // 10pt
           bold: true,
-          color: '4F46E5',
+          color: HEX_PRIMARY,
         }),
       ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       heading: HeadingLevel.HEADING_1,
-      spacing: { after: 240 },
+      spacing: { after: data.session.caseReference ? 80 : 160 },
+      keepNext: true,
       children: [
         new TextRun({
-          text: data.subtitle,
+          text: 'Relatório de Transcrição',
           font: 'Arial',
-          size: 32, // 16pt
+          size: 28, // 14pt
           bold: true,
-          color: '0F172A',
+          color: HEX_TEXT,
         }),
       ],
     })
   );
 
-  // Section A Header
+  if (data.session.caseReference) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 160 },
+        keepNext: true,
+        children: [
+          new TextRun({
+            text: `Processo: ${data.session.caseReference}`,
+            font: 'Arial',
+            size: 20, // 10pt
+            bold: true,
+            color: HEX_PRIMARY,
+          }),
+        ],
+      })
+    );
+  }
+
+  // Thin primary accent divider line table
+  children.push(
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: { style: BorderStyle.SINGLE, size: 2, color: HEX_PRIMARY },
+        bottom: BORDER_NONE,
+        left: BORDER_NONE,
+        right: BORDER_NONE,
+        insideHorizontal: BORDER_NONE,
+        insideVertical: BORDER_NONE,
+      },
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              children: [new Paragraph({ spacing: { after: 40 } })],
+            }),
+          ],
+        }),
+      ],
+    })
+  );
+
+  // ── A. DADOS DO ATO ───────────────────────────────────────────────────────
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      spacing: { before: 200, after: 120 },
+      spacing: { before: 180, after: 100 },
+      keepNext: true,
       children: [
         new TextRun({
           text: 'A. DADOS DO ATO',
           font: 'Arial',
-          size: 24, // 12pt
+          size: 23, // 11.5pt
           bold: true,
-          color: '1E293B',
+          color: HEX_PRIMARY,
         }),
       ],
     })
   );
 
-  // Build Session Data Table rows
-  const sessionRows: Array<[string, string]> = [
-    ['Título da Sessão', data.session.title],
-    ['Tipo de Sessão', data.session.typeLabel],
-  ];
-
+  // Canonical ordering of session fields
+  const sessionRows: Array<[string, string]> = [];
   if (data.session.caseReference) {
     sessionRows.push(['Processo / Referência', data.session.caseReference]);
   }
-  if (data.session.context) {
-    sessionRows.push(['Contexto da Gravação', data.session.context]);
-  }
+  sessionRows.push(
+    ['Título da Sessão', data.session.title],
+    ['Tipo do Ato', data.session.typeLabel]
+  );
   if (data.session.eventDate) {
     sessionRows.push(['Data da Audiência / Evento', data.session.eventDate]);
   }
-
   sessionRows.push(
-    ['Arquivo Original', data.session.originalFileName],
     ['Duração Real', data.session.durationFormatted],
     ['Idioma', data.session.languageCode],
-    ['Data / Hora de Envio', data.session.createdAtFormatted]
+    ['Arquivo Original', data.session.originalFileName],
+    ['Data / Hora de Envio', data.session.createdAtFormatted],
+    ['Data / Hora de Conclusão', data.session.completedAtFormatted || 'Não registrado'],
+    ['Status da Transcrição', data.session.statusLabel]
   );
-
-  if (data.session.completedAtFormatted) {
-    sessionRows.push(['Data / Hora de Conclusão', data.session.completedAtFormatted]);
+  if (data.session.context) {
+    sessionRows.push(['Contexto da Gravação', data.session.context]);
   }
-  sessionRows.push(['Status da Transcrição', data.session.statusLabel]);
 
   const sessionTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -131,16 +185,15 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
             new TableCell({
               width: { size: 32, type: WidthType.PERCENTAGE },
               margins: CELL_MARGINS,
-              shading: { type: ShadingType.CLEAR, fill: 'F8FAFC' },
+              shading: { type: ShadingType.CLEAR, fill: HEX_SHADING_LIGHT },
               children: [
                 new Paragraph({
                   children: [
                     new TextRun({
                       text: label,
                       font: 'Arial',
-                      size: 20, // 10pt
-                      bold: true,
-                      color: '475569',
+                      size: 19, // 9.5pt
+                      color: HEX_MUTED,
                     }),
                   ],
                 }),
@@ -155,8 +208,9 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
                     new TextRun({
                       text: val,
                       font: 'Arial',
-                      size: 20, // 10pt
-                      color: '0F172A',
+                      size: 19, // 9.5pt
+                      bold: label === 'Processo / Referência' || label === 'Status da Transcrição',
+                      color: label === 'Processo / Referência' ? HEX_PRIMARY : HEX_TEXT,
                     }),
                   ],
                 }),
@@ -168,18 +222,19 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
   });
   children.push(sessionTable);
 
-  // Section B: Participantes
+  // ── B. PARTICIPANTES ──────────────────────────────────────────────────────
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      spacing: { before: 300, after: 120 },
+      spacing: { before: 260, after: 100 },
+      keepNext: true,
       children: [
         new TextRun({
           text: 'B. PARTICIPANTES',
           font: 'Arial',
-          size: 24, // 12pt
+          size: 23,
           bold: true,
-          color: '1E293B',
+          color: HEX_PRIMARY,
         }),
       ],
     })
@@ -193,40 +248,40 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
           new TableCell({
             width: { size: 18, type: WidthType.PERCENTAGE },
             margins: CELL_MARGINS,
-            shading: { type: ShadingType.CLEAR, fill: 'E2E8F0' },
+            shading: { type: ShadingType.CLEAR, fill: HEX_TABLE_HEAD },
             children: [
               new Paragraph({
-                children: [new TextRun({ text: 'Falante Técnico', font: 'Arial', size: 19, bold: true, color: '1E293B' })],
+                children: [new TextRun({ text: 'Falante', font: 'Arial', size: 18, bold: true, color: HEX_TEXT })],
               }),
             ],
           }),
           new TableCell({
             width: { size: 32, type: WidthType.PERCENTAGE },
             margins: CELL_MARGINS,
-            shading: { type: ShadingType.CLEAR, fill: 'E2E8F0' },
+            shading: { type: ShadingType.CLEAR, fill: HEX_TABLE_HEAD },
             children: [
               new Paragraph({
-                children: [new TextRun({ text: 'Nome Identificado', font: 'Arial', size: 19, bold: true, color: '1E293B' })],
+                children: [new TextRun({ text: 'Nome Identificado', font: 'Arial', size: 18, bold: true, color: HEX_TEXT })],
               }),
             ],
           }),
           new TableCell({
             width: { size: 25, type: WidthType.PERCENTAGE },
             margins: CELL_MARGINS,
-            shading: { type: ShadingType.CLEAR, fill: 'E2E8F0' },
+            shading: { type: ShadingType.CLEAR, fill: HEX_TABLE_HEAD },
             children: [
               new Paragraph({
-                children: [new TextRun({ text: 'Função', font: 'Arial', size: 19, bold: true, color: '1E293B' })],
+                children: [new TextRun({ text: 'Função', font: 'Arial', size: 18, bold: true, color: HEX_TEXT })],
               }),
             ],
           }),
           new TableCell({
             width: { size: 25, type: WidthType.PERCENTAGE },
             margins: CELL_MARGINS,
-            shading: { type: ShadingType.CLEAR, fill: 'E2E8F0' },
+            shading: { type: ShadingType.CLEAR, fill: HEX_TABLE_HEAD },
             children: [
               new Paragraph({
-                children: [new TextRun({ text: 'Observações', font: 'Arial', size: 19, bold: true, color: '1E293B' })],
+                children: [new TextRun({ text: 'Observações', font: 'Arial', size: 18, bold: true, color: HEX_TEXT })],
               }),
             ],
           }),
@@ -241,7 +296,15 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
                 margins: CELL_MARGINS,
                 children: [
                   new Paragraph({
-                    children: [new TextRun({ text: p.technicalLabel, font: 'Courier New', size: 18, bold: true, color: '4F46E5' })],
+                    children: [
+                      new TextRun({
+                        text: p.technicalLabel,
+                        font: 'Courier New',
+                        size: 18,
+                        bold: true,
+                        color: HEX_ACCENT,
+                      }),
+                    ],
                   }),
                 ],
               }),
@@ -254,9 +317,9 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
                       new TextRun({
                         text: p.displayName,
                         font: 'Arial',
-                        size: 20,
+                        size: 19,
                         bold: p.displayName !== 'Não identificado',
-                        color: p.displayName === 'Não identificado' ? '64748B' : '0F172A',
+                        color: p.displayName === 'Não identificado' ? HEX_MUTED : HEX_TEXT,
                         italics: p.displayName === 'Não identificado',
                       }),
                     ],
@@ -268,7 +331,14 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
                 margins: CELL_MARGINS,
                 children: [
                   new Paragraph({
-                    children: [new TextRun({ text: p.role || 'Não informada', font: 'Arial', size: 19, color: '334155' })],
+                    children: [
+                      new TextRun({
+                        text: p.role || '—',
+                        font: 'Arial',
+                        size: 19,
+                        color: HEX_TEXT,
+                      }),
+                    ],
                   }),
                 ],
               }),
@@ -277,7 +347,14 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
                 margins: CELL_MARGINS,
                 children: [
                   new Paragraph({
-                    children: [new TextRun({ text: p.notes || '—', font: 'Arial', size: 19, color: '64748B' })],
+                    children: [
+                      new TextRun({
+                        text: p.notes || '—',
+                        font: 'Arial',
+                        size: 19,
+                        color: HEX_MUTED,
+                      }),
+                    ],
                   }),
                 ],
               }),
@@ -303,24 +380,33 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
   } else {
     children.push(
       new Paragraph({
-        spacing: { after: 120 },
-        children: [new TextRun({ text: 'Nenhum participante identificado.', font: 'Arial', size: 20, color: '64748B' })],
+        spacing: { after: 100 },
+        children: [
+          new TextRun({
+            text: 'Nenhum participante identificado.',
+            font: 'Arial',
+            size: 19,
+            italics: true,
+            color: HEX_MUTED,
+          }),
+        ],
       })
     );
   }
 
-  // Section C: Transcrição Cronológica
+  // ── C. TRANSCRIÇÃO CRONOLÓGICA ───────────────────────────────────────────
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      spacing: { before: 340, after: 140 },
+      spacing: { before: 280, after: 120 },
+      keepNext: true,
       children: [
         new TextRun({
           text: 'C. TRANSCRIÇÃO CRONOLÓGICA',
           font: 'Arial',
-          size: 24, // 12pt
+          size: 23,
           bold: true,
-          color: '1E293B',
+          color: HEX_PRIMARY,
         }),
       ],
     })
@@ -329,35 +415,50 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
   if (data.segments.length > 0) {
     for (const seg of data.segments) {
       // Header for segment: [HH:MM:SS – HH:MM:SS] Speaker Name — Role
+      // keepWithNext prevents orphan speaker headers at page bottom
+      const headerRuns: TextRun[] = [
+        new TextRun({
+          text: `[${seg.timeRangeFormatted}] `,
+          font: 'Courier New',
+          size: 18,
+          bold: true,
+          color: HEX_PRIMARY,
+        }),
+        new TextRun({
+          text: seg.speakerName,
+          font: 'Arial',
+          size: 19,
+          bold: true,
+          color: HEX_TEXT,
+        }),
+      ];
+
+      if (seg.role) {
+        headerRuns.push(
+          new TextRun({
+            text: ` — ${seg.role}`,
+            font: 'Arial',
+            size: 19,
+            color: HEX_MUTED,
+          })
+        );
+      }
+
       children.push(
         new Paragraph({
-          spacing: { before: 140, after: 40 },
-          children: [
-            new TextRun({
-              text: `[${seg.timeRangeFormatted}] `,
-              font: 'Courier New',
-              size: 19,
-              bold: true,
-              color: '4F46E5',
-            }),
-            new TextRun({
-              text: seg.speakerHeader,
-              font: 'Arial',
-              size: 20,
-              bold: true,
-              color: '0F172A',
-            }),
-          ],
+          spacing: { before: 120, after: 30 },
+          keepNext: true,
+          children: headerRuns,
         }),
         new Paragraph({
-          spacing: { after: 140 },
+          spacing: { after: 120, line: 280 }, // Line-height ~1.4 for readability
           indent: { left: 240 },
           children: [
             new TextRun({
               text: seg.text,
               font: 'Arial',
-              size: 21, // 10.5pt
-              color: '1E293B',
+              size: 20, // 10pt
+              color: HEX_TEXT,
             }),
           ],
         })
@@ -366,24 +467,33 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
   } else {
     children.push(
       new Paragraph({
-        spacing: { after: 140 },
-        children: [new TextRun({ text: 'Nenhuma transcrição disponível.', font: 'Arial', size: 20, color: '64748B' })],
+        spacing: { after: 120 },
+        children: [
+          new TextRun({
+            text: 'Nenhuma transcrição disponível.',
+            font: 'Arial',
+            size: 19,
+            italics: true,
+            color: HEX_MUTED,
+          }),
+        ],
       })
     );
   }
 
-  // Section D: Descrição Visual da Gravação
+  // ── D. DESCRIÇÃO VISUAL DA GRAVAÇÃO ──────────────────────────────────────
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      spacing: { before: 300, after: 120 },
+      spacing: { before: 260, after: 100 },
+      keepNext: true,
       children: [
         new TextRun({
           text: 'D. DESCRIÇÃO VISUAL DA GRAVAÇÃO',
           font: 'Arial',
-          size: 24,
+          size: 23,
           bold: true,
-          color: '1E293B',
+          color: HEX_PRIMARY,
         }),
       ],
     })
@@ -395,15 +505,15 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
         new TextRun({
           text: `[${ve.timeRangeFormatted}] `,
           font: 'Courier New',
-          size: 19,
+          size: 18,
           bold: true,
-          color: '4F46E5',
+          color: HEX_PRIMARY,
         }),
         new TextRun({
           text: ve.description,
           font: 'Arial',
-          size: 21,
-          color: '1E293B',
+          size: 20,
+          color: HEX_TEXT,
         }),
       ];
 
@@ -412,61 +522,69 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
           new TextRun({
             text: ' [Requer Revisão]',
             font: 'Arial',
-            size: 19,
+            size: 18,
             bold: true,
-            color: 'B45309',
-          })
-        );
-      }
-
-      if (ve.visibleText) {
-        pChildren.push(
-          new TextRun({
-            text: ` (Texto legível na tela: "${ve.visibleText}")`,
-            font: 'Arial',
-            size: 19,
-            italics: true,
-            color: '475569',
+            color: HEX_GOLD,
           })
         );
       }
 
       children.push(
         new Paragraph({
-          spacing: { after: 120 },
+          spacing: { before: 60, after: ve.visibleText ? 20 : 80 },
+          keepNext: Boolean(ve.visibleText),
           children: pChildren,
         })
       );
+
+      if (ve.visibleText) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 100 },
+            indent: { left: 240 },
+            children: [
+              new TextRun({
+                text: `Texto legível na tela: "${ve.visibleText}"`,
+                font: 'Arial',
+                size: 18,
+                italics: true,
+                color: HEX_ACCENT,
+              }),
+            ],
+          })
+        );
+      }
     }
   } else {
     children.push(
       new Paragraph({
-        spacing: { after: 140 },
+        spacing: { after: 120 },
         children: [
           new TextRun({
             text: 'Nenhuma descrição visual registrada ou solicitada para esta gravação.',
             font: 'Arial',
-            size: 20,
+            size: 19,
             italics: true,
-            color: '64748B',
+            color: HEX_MUTED,
           }),
         ],
       })
     );
   }
 
-  // Section E: Trechos para Revisão
+  // ── E. TRECHOS PARA REVISÃO HUMANA ───────────────────────────────────────
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      spacing: { before: 300, after: 120 },
+      spacing: { before: 260, after: 100 },
+      keepNext: true,
       children: [
         new TextRun({
           text: 'E. TRECHOS PARA REVISÃO HUMANA',
           font: 'Arial',
-          size: 24,
+          size: 23,
           bold: true,
-          color: 'B45309', // Amber
+          color: HEX_GOLD,
         }),
       ],
     })
@@ -476,22 +594,22 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
     for (const item of data.reviewItems) {
       children.push(
         new Paragraph({
-          spacing: { after: 80 },
+          spacing: { after: 60 },
           bullet: { level: 0 },
           children: [
             new TextRun({
               text: `[${item.timeRangeFormatted}] ${item.speakerName}: `,
               font: 'Arial',
-              size: 20,
+              size: 19,
               bold: true,
-              color: 'B45309',
+              color: HEX_GOLD,
             }),
             new TextRun({
               text: `"${item.text}"`,
               font: 'Arial',
-              size: 20,
+              size: 19,
               italics: true,
-              color: '334155',
+              color: HEX_TEXT,
             }),
           ],
         })
@@ -500,58 +618,59 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
   } else {
     children.push(
       new Paragraph({
-        spacing: { after: 140 },
+        spacing: { after: 120 },
         children: [
           new TextRun({
             text: 'Nenhum trecho marcado para revisão.',
             font: 'Arial',
-            size: 20,
+            size: 19,
             italics: true,
-            color: '64748B',
+            color: HEX_MUTED,
           }),
         ],
       })
     );
   }
 
-  // Section F: Observação Obrigatória Legal
+  // ── F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA ───────────────────────────
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      spacing: { before: 300, after: 100 },
+      spacing: { before: 240, after: 80 },
+      keepNext: true,
       children: [
         new TextRun({
           text: 'F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA',
           font: 'Arial',
-          size: 24,
+          size: 21,
           bold: true,
-          color: '1E293B',
+          color: HEX_TEXT,
         }),
       ],
     }),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: {
-        top: { style: BorderStyle.SINGLE, size: 2, color: '3B82F6' },
-        bottom: { style: BorderStyle.SINGLE, size: 2, color: '3B82F6' },
-        left: { style: BorderStyle.SINGLE, size: 2, color: '3B82F6' },
-        right: { style: BorderStyle.SINGLE, size: 2, color: '3B82F6' },
+        top: BORDER_LIGHT,
+        bottom: BORDER_LIGHT,
+        left: { style: BorderStyle.SINGLE, size: 3, color: HEX_PRIMARY },
+        right: BORDER_LIGHT,
       },
       rows: [
         new TableRow({
           children: [
             new TableCell({
-              margins: { top: 120, bottom: 120, left: 160, right: 160 },
-              shading: { type: ShadingType.CLEAR, fill: 'EFF6FF' },
+              margins: { top: 100, bottom: 100, left: 160, right: 160 },
+              shading: { type: ShadingType.CLEAR, fill: HEX_CALLOUT_BG },
               children: [
                 new Paragraph({
                   children: [
                     new TextRun({
                       text: data.mandatoryNotice,
                       font: 'Arial',
-                      size: 20,
+                      size: 18, // 9pt
                       italics: true,
-                      color: '1E3A8A',
+                      color: HEX_MUTED,
                     }),
                   ],
                 }),
@@ -563,18 +682,19 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
     })
   );
 
-  // Section G: Metadados Técnicos
+  // ── G. METADADOS TÉCNICOS ────────────────────────────────────────────────
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
-      spacing: { before: 300, after: 100 },
+      spacing: { before: 240, after: 80 },
+      keepNext: true,
       children: [
         new TextRun({
           text: 'G. METADADOS TÉCNICOS',
           font: 'Arial',
-          size: 22,
+          size: 20,
           bold: true,
-          color: '64748B',
+          color: HEX_MUTED,
         }),
       ],
     })
@@ -612,7 +732,7 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
               margins: CELL_MARGINS,
               children: [
                 new Paragraph({
-                  children: [new TextRun({ text: label, font: 'Arial', size: 18, bold: true, color: '64748B' })],
+                  children: [new TextRun({ text: label, font: 'Arial', size: 17, color: HEX_MUTED })],
                 }),
               ],
             }),
@@ -621,7 +741,7 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
               margins: CELL_MARGINS,
               children: [
                 new Paragraph({
-                  children: [new TextRun({ text: val, font: 'Courier New', size: 18, color: '475569' })],
+                  children: [new TextRun({ text: val, font: 'Courier New', size: 17, color: HEX_TEXT })],
                 }),
               ],
             }),
@@ -654,31 +774,31 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
                     text: `${data.title} — `,
                     font: 'Arial',
                     size: 16,
-                    color: '94A3B8',
+                    color: HEX_MUTED,
                   }),
                   new TextRun({
                     text: 'Página ',
                     font: 'Arial',
                     size: 16,
-                    color: '94A3B8',
+                    color: HEX_MUTED,
                   }),
                   new TextRun({
                     children: [PageNumber.CURRENT],
                     font: 'Arial',
                     size: 16,
-                    color: '94A3B8',
+                    color: HEX_MUTED,
                   }),
                   new TextRun({
                     text: ' de ',
                     font: 'Arial',
                     size: 16,
-                    color: '94A3B8',
+                    color: HEX_MUTED,
                   }),
                   new TextRun({
                     children: [PageNumber.TOTAL_PAGES],
                     font: 'Arial',
                     size: 16,
-                    color: '94A3B8',
+                    color: HEX_MUTED,
                   }),
                 ],
               }),

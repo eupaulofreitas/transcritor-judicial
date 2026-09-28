@@ -56,19 +56,18 @@ export function AuthView() {
         alignItems: 'center',
         justifyContent: 'center',
         padding: '24px',
-        background: 'radial-gradient(ellipse at top, #111827 0%, #030712 100%)',
+        background: 'var(--color-bg)',
       }}
     >
       <div
         style={{
           width: '100%',
           maxWidth: '460px',
-          background: 'rgba(15, 23, 42, 0.75)',
-          backdropFilter: 'blur(20px)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
           borderRadius: '20px',
           padding: '36px 32px',
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 40px rgba(99, 102, 241, 0.1)',
+          boxShadow: 'var(--shadow-elevated)',
         }}
       >
         {/* Brand Header */}
@@ -78,12 +77,13 @@ export function AuthView() {
               width: '56px',
               height: '56px',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
+              background: 'var(--color-primary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 16px',
-              boxShadow: '0 8px 24px rgba(79, 70, 229, 0.45)',
+              boxShadow: '0 8px 24px rgba(27, 81, 77, 0.25)',
+              border: '1px solid rgba(181, 155, 105, 0.35)',
             }}
           >
             <Scale size={28} color="#ffffff" />
@@ -93,13 +93,13 @@ export function AuthView() {
               fontSize: '1.6rem',
               fontWeight: 700,
               letterSpacing: '-0.02em',
-              color: '#f8fafc',
+              color: 'var(--color-text)',
               marginBottom: '6px',
             }}
           >
             Transcritor Judicial
           </h1>
-          <p style={{ fontSize: '0.86rem', color: '#94a3b8' }}>
+          <p style={{ fontSize: '0.86rem', color: 'var(--color-text-muted)' }}>
             Acesso seguro para transcrição fonética e diarização de oradores
           </p>
         </div>
@@ -107,13 +107,13 @@ export function AuthView() {
         {!isConfigured && (
           <div
             style={{
-              background: 'rgba(234, 179, 8, 0.1)',
-              border: '1px solid rgba(234, 179, 8, 0.25)',
+              background: 'var(--color-warning-bg)',
+              border: '1px solid var(--color-warning-border)',
               borderRadius: '10px',
               padding: '12px 14px',
               marginBottom: '20px',
               fontSize: '0.8rem',
-              color: '#fef08a',
+              color: 'var(--color-warning)',
               display: 'flex',
               gap: '10px',
               alignItems: 'flex-start',
@@ -130,11 +130,11 @@ export function AuthView() {
         <div
           style={{
             display: 'flex',
-            background: 'rgba(0, 0, 0, 0.35)',
+            background: 'var(--color-surface-elevated)',
             borderRadius: '10px',
             padding: '4px',
             marginBottom: '24px',
-            border: '1px solid rgba(255, 255, 255, 0.05)',
+            border: '1px solid var(--color-border)',
           }}
         >
           <button
@@ -150,8 +150,8 @@ export function AuthView() {
               padding: '9px 0',
               borderRadius: '8px',
               border: 'none',
-              background: mode === 'login' ? 'rgba(99, 102, 241, 0.2)' : 'transparent',
-              color: mode === 'login' ? '#ffffff' : '#94a3b8',
+              background: mode === 'login' ? 'var(--color-primary)' : 'transparent',
+              color: mode === 'login' ? '#ffffff' : 'var(--color-text-muted)',
               fontWeight: mode === 'login' ? 600 : 500,
               fontSize: '0.86rem',
               cursor: 'pointer',
@@ -173,8 +173,8 @@ export function AuthView() {
               padding: '9px 0',
               borderRadius: '8px',
               border: 'none',
-              background: mode === 'register' ? 'rgba(99, 102, 241, 0.2)' : 'transparent',
-              color: mode === 'register' ? '#ffffff' : '#94a3b8',
+              background: mode === 'register' ? 'var(--color-primary)' : 'transparent',
+              color: mode === 'register' ? '#ffffff' : 'var(--color-text-muted)',
               fontWeight: mode === 'register' ? 600 : 500,
               fontSize: '0.86rem',
               cursor: 'pointer',
@@ -194,9 +194,9 @@ export function AuthView() {
             width: '100%',
             padding: '11px 16px',
             borderRadius: '10px',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            background: 'rgba(255, 255, 255, 0.04)',
-            color: '#f8fafc',
+            border: '1px solid var(--color-border)',
+            background: 'var(--color-surface)',
+            color: 'var(--color-text)',
             fontWeight: 600,
             fontSize: '0.88rem',
             display: 'flex',
@@ -236,23 +236,23 @@ export function AuthView() {
             alignItems: 'center',
             gap: '12px',
             marginBottom: '20px',
-            color: '#64748b',
+            color: 'var(--color-text-subtle)',
             fontSize: '0.76rem',
           }}
         >
-          <div style={{ flex: 1, height: '1px', background: 'rgba(255, 255, 255, 0.08)' }} />
+          <div style={{ flex: 1, height: '1px', background: 'var(--color-border)' }} />
           <span>ou utilize seu e-mail</span>
-          <div style={{ flex: 1, height: '1px', background: 'rgba(255, 255, 255, 0.08)' }} />
+          <div style={{ flex: 1, height: '1px', background: 'var(--color-border)' }} />
         </div>
 
         {activeError && (
           <div
             style={{
-              background: 'rgba(239, 68, 68, 0.15)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
+              background: 'var(--color-danger-bg)',
+              border: '1px solid var(--color-danger-border)',
               borderRadius: '8px',
               padding: '10px 12px',
-              color: '#fca5a5',
+              color: 'var(--color-danger)',
               fontSize: '0.82rem',
               display: 'flex',
               alignItems: 'center',
@@ -273,7 +273,7 @@ export function AuthView() {
                 display: 'block',
                 fontSize: '0.8rem',
                 fontWeight: 600,
-                color: '#cbd5e1',
+                color: 'var(--color-text)',
                 marginBottom: '6px',
               }}
             >
@@ -290,9 +290,9 @@ export function AuthView() {
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '8px',
-                background: 'rgba(0, 0, 0, 0.4)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                color: '#ffffff',
+                background: 'var(--color-surface-elevated)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
                 fontSize: '0.88rem',
                 outline: 'none',
               }}
@@ -305,7 +305,7 @@ export function AuthView() {
                 display: 'block',
                 fontSize: '0.8rem',
                 fontWeight: 600,
-                color: '#cbd5e1',
+                color: 'var(--color-text)',
                 marginBottom: '6px',
               }}
             >
@@ -322,9 +322,9 @@ export function AuthView() {
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '8px',
-                background: 'rgba(0, 0, 0, 0.4)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                color: '#ffffff',
+                background: 'var(--color-surface-elevated)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
                 fontSize: '0.88rem',
                 outline: 'none',
               }}
@@ -338,7 +338,7 @@ export function AuthView() {
                   display: 'block',
                   fontSize: '0.8rem',
                   fontWeight: 600,
-                  color: '#cbd5e1',
+                  color: 'var(--color-text)',
                   marginBottom: '6px',
                 }}
               >
@@ -355,9 +355,9 @@ export function AuthView() {
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  background: 'rgba(0, 0, 0, 0.4)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  color: '#ffffff',
+                  background: 'var(--color-surface-elevated)',
+                  border: '1px solid var(--color-border)',
+                  color: 'var(--color-text)',
                   fontSize: '0.88rem',
                   outline: 'none',
                 }}
@@ -375,7 +375,7 @@ export function AuthView() {
               padding: '11px',
               borderRadius: '8px',
               border: 'none',
-              background: 'linear-gradient(135deg, #4f46e5, #4338ca)',
+              background: 'var(--color-primary)',
               color: '#ffffff',
               fontWeight: 600,
               fontSize: '0.9rem',
@@ -384,7 +384,7 @@ export function AuthView() {
               justifyContent: 'center',
               gap: '8px',
               cursor: loading ? 'not-allowed' : 'pointer',
-              boxShadow: '0 4px 14px rgba(79, 70, 229, 0.4)',
+              boxShadow: '0 4px 14px rgba(27, 81, 77, 0.3)',
               opacity: loading ? 0.7 : 1,
             }}
           >
@@ -407,17 +407,17 @@ export function AuthView() {
           style={{
             marginTop: '28px',
             paddingTop: '18px',
-            borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+            borderTop: '1px solid var(--color-border-subtle)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
-            color: '#64748b',
+            color: 'var(--color-text-muted)',
             fontSize: '0.74rem',
             textAlign: 'center',
           }}
         >
-          <Shield size={14} color="#6366f1" />
+          <Shield size={14} color="var(--color-primary)" />
           <span>Isolamento estrito multi-tenant e conformidade LGPD.</span>
         </div>
       </div>

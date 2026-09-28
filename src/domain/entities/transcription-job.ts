@@ -103,6 +103,7 @@ export interface TranscriptionJobProps {
   cancellationRequested?: boolean;
   deletionRequested?: boolean;
   cancelledAt?: Date | null;
+  completedAt?: Date | null;
   errorMessage?: string | null;
   /** Whether Gemini visual description has been requested / is in progress */
   includeVisualDescription?: boolean;
@@ -127,6 +128,7 @@ export class TranscriptionJob {
   public cancellationRequested: boolean;
   public deletionRequested: boolean;
   public cancelledAt: Date | null;
+  public completedAt: Date | null;
   public errorMessage: string | null;
   public includeVisualDescription: boolean;
   public visualDescriptionStatus: 'idle' | 'processing' | 'completed' | 'failed' | null;
@@ -152,6 +154,7 @@ export class TranscriptionJob {
     this.cancellationRequested = props.cancellationRequested ?? false;
     this.deletionRequested = props.deletionRequested ?? false;
     this.cancelledAt = props.cancelledAt ?? null;
+    this.completedAt = props.completedAt ? new Date(props.completedAt) : null;
     this.errorMessage = props.errorMessage ?? null;
     this.includeVisualDescription = props.includeVisualDescription ?? false;
     this.visualDescriptionStatus = props.visualDescriptionStatus ?? null;
@@ -181,6 +184,9 @@ export class TranscriptionJob {
     }
 
     this._status = newStatus;
+    if (newStatus === 'completed') {
+      this.completedAt = this.completedAt ?? new Date();
+    }
     if (newStatus === 'failed') {
       this.errorMessage = errorDetails ?? 'Erro durante o processamento do áudio.';
     } else {
@@ -287,6 +293,7 @@ export class TranscriptionJob {
       cancellationRequested: this.cancellationRequested,
       deletionRequested: this.deletionRequested,
       cancelledAt: this.cancelledAt,
+      completedAt: this.completedAt,
       errorMessage: this.errorMessage,
       includeVisualDescription: this.includeVisualDescription,
       visualDescriptionStatus: this.visualDescriptionStatus,

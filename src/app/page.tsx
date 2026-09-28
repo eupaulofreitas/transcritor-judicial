@@ -72,6 +72,43 @@ const TYPE_LABELS: Record<TranscriptionType, string> = {
   interview: 'Entrevista',
 };
 
+function getStatusBadgeStyle(status: TranscriptionStatus): React.CSSProperties {
+  switch (status) {
+    case 'completed':
+      return {
+        background: 'var(--color-success-bg)',
+        color: 'var(--color-success)',
+        border: '1px solid var(--color-success-border)',
+      };
+    case 'processing':
+      return {
+        background: 'var(--color-warning-bg)',
+        color: 'var(--color-warning)',
+        border: '1px solid var(--color-warning-border)',
+      };
+    case 'uploaded':
+    case 'queued':
+      return {
+        background: 'var(--color-primary-light)',
+        color: 'var(--color-primary)',
+        border: '1px solid rgba(27, 81, 77, 0.25)',
+      };
+    case 'failed':
+      return {
+        background: 'var(--color-danger-bg)',
+        color: 'var(--color-danger)',
+        border: '1px solid var(--color-danger-border)',
+      };
+    case 'cancelled':
+    default:
+      return {
+        background: 'var(--color-border-subtle)',
+        color: 'var(--color-text-muted)',
+        border: '1px solid var(--color-border)',
+      };
+  }
+}
+
 export default function DashboardPage() {
   const {
     user,
@@ -648,7 +685,7 @@ export default function DashboardPage() {
           justifyContent: 'space-between',
           alignItems: 'center',
           marginBottom: '28px',
-          borderBottom: '1px solid var(--border-subtle)',
+          borderBottom: '1px solid var(--color-border)',
           paddingBottom: '20px',
         }}
       >
@@ -658,35 +695,36 @@ export default function DashboardPage() {
               width: '46px',
               height: '46px',
               borderRadius: '12px',
-              background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
+              background: 'var(--color-primary)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 4px 20px rgba(79, 70, 229, 0.4)',
+              boxShadow: '0 4px 16px rgba(27, 81, 77, 0.25)',
+              border: '1px solid rgba(181, 155, 105, 0.4)',
             }}
           >
             <Scale size={24} color="#ffffff" />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 style={{ fontSize: '1.45rem', fontWeight: 700, letterSpacing: '-0.02em', color: '#ffffff' }}>
+              <h1 style={{ fontSize: '1.45rem', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text)' }}>
                 Transcritor Judicial
               </h1>
               <span
                 style={{
                   fontSize: '0.72rem',
                   fontWeight: 600,
-                  background: 'rgba(99, 102, 241, 0.2)',
-                  color: '#a5b4fc',
+                  background: 'var(--color-primary-light)',
+                  color: 'var(--color-primary)',
                   padding: '2px 8px',
                   borderRadius: '999px',
-                  border: '1px solid rgba(99, 102, 241, 0.3)',
+                  border: '1px solid rgba(27, 81, 77, 0.25)',
                 }}
               >
                 Versão Oficial • Nuvem Privada
               </span>
             </div>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: '3px' }}>
+            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.86rem', marginTop: '3px' }}>
               Transcrição de audiências e depoimentos com identificação de falantes e isolamento por usuário
             </p>
           </div>
@@ -699,8 +737,8 @@ export default function DashboardPage() {
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
-              background: 'rgba(255, 255, 255, 0.03)',
-              border: '1px solid var(--border-subtle)',
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
               padding: '6px 14px',
               borderRadius: '10px',
             }}
@@ -710,7 +748,7 @@ export default function DashboardPage() {
                 width: '28px',
                 height: '28px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #6366f1, #38bdf8)',
+                background: 'var(--color-primary)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -724,10 +762,10 @@ export default function DashboardPage() {
                 : user.email?.charAt(0).toUpperCase() || 'U'}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontSize: '0.78rem', color: '#f8fafc', fontWeight: 600 }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--color-text)', fontWeight: 600 }}>
                 {user.displayName || user.email?.split('@')[0]}
               </span>
-              <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{user.email}</span>
+              <span style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>{user.email}</span>
             </div>
           </div>
 
@@ -741,9 +779,9 @@ export default function DashboardPage() {
               gap: '6px',
               padding: '9px 12px',
               borderRadius: '8px',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
-              background: 'rgba(239, 68, 68, 0.08)',
-              color: '#fca5a5',
+              border: '1px solid var(--color-danger-border)',
+              background: 'var(--color-danger-bg)',
+              color: 'var(--color-danger)',
               fontSize: '0.82rem',
               fontWeight: 500,
               cursor: 'pointer',
@@ -767,7 +805,7 @@ export default function DashboardPage() {
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              backgroundColor: 'var(--accent-primary)',
+              backgroundColor: 'var(--color-primary)',
               color: '#ffffff',
               padding: '10px 18px',
               borderRadius: '10px',
@@ -775,7 +813,7 @@ export default function DashboardPage() {
               fontSize: '0.88rem',
               border: 'none',
               cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
+              boxShadow: '0 4px 14px rgba(27, 81, 77, 0.3)',
               transition: 'all 0.2s ease',
             }}
           >
@@ -796,15 +834,15 @@ export default function DashboardPage() {
       >
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.84rem', fontWeight: 500 }}>
               Sessões do Usuário
             </span>
-            <FileAudio size={18} color="#a5b4fc" />
+            <FileAudio size={18} color="var(--color-primary)" />
           </div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 700, marginTop: '8px' }}>{jobs.length}</div>
+          <div style={{ fontSize: '1.8rem', fontWeight: 700, marginTop: '8px', color: 'var(--color-text)' }}>{jobs.length}</div>
           <div
             style={{
-              color: '#10b981',
+              color: 'var(--color-success)',
               fontSize: '0.76rem',
               marginTop: '4px',
               display: 'flex',
@@ -818,41 +856,41 @@ export default function DashboardPage() {
 
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.84rem', fontWeight: 500 }}>
               Armazenamento Privado
             </span>
-            <UploadCloud size={18} color="#06b6d4" />
+            <UploadCloud size={18} color="var(--color-accent)" />
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px', color: '#38bdf8' }}>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px', color: 'var(--color-text)' }}>
             Cloud Storage
           </div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
+          <div style={{ color: 'var(--color-text-subtle)', fontSize: '0.76rem', marginTop: '4px' }}>
             Transmissão autenticada (HTTP 206)
           </div>
         </div>
 
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.84rem', fontWeight: 500 }}>
               Fila Assíncrona
             </span>
-            <Layers size={18} color="#f59e0b" />
+            <Layers size={18} color="var(--color-gold)" />
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px' }}>Cloud Tasks & Run</div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px', color: 'var(--color-text)' }}>Cloud Tasks & Run</div>
+          <div style={{ color: 'var(--color-text-subtle)', fontSize: '0.76rem', marginTop: '4px' }}>
             Processamento assíncrono idempotente
           </div>
         </div>
 
         <div className="glass-panel" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', fontWeight: 500 }}>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.84rem', fontWeight: 500 }}>
               Participantes Judiciais
             </span>
-            <Users size={18} color="#ec4899" />
+            <Users size={18} color="var(--color-primary)" />
           </div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px' }}>Falantes & Funções</div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem', marginTop: '4px' }}>
+          <div style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '8px', color: 'var(--color-text)' }}>Falantes & Funções</div>
+          <div style={{ color: 'var(--color-text-subtle)', fontSize: '0.76rem', marginTop: '4px' }}>
             Identificação manual com papéis legais
           </div>
         </div>
@@ -879,13 +917,13 @@ export default function DashboardPage() {
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                background: 'rgba(0, 0, 0, 0.25)',
+                background: 'var(--color-surface-elevated)',
                 padding: '8px 12px',
                 borderRadius: '8px',
-                border: '1px solid var(--border-subtle)',
+                border: '1px solid var(--color-border)',
               }}
             >
-              <Search size={15} color="var(--text-muted)" />
+              <Search size={15} color="var(--color-text-muted)" />
               <input
                 id="search-input"
                 type="text"
@@ -896,7 +934,7 @@ export default function DashboardPage() {
                   background: 'transparent',
                   border: 'none',
                   outline: 'none',
-                  color: '#ffffff',
+                  color: 'var(--color-text)',
                   fontSize: '0.85rem',
                   width: '100%',
                 }}
@@ -917,10 +955,10 @@ export default function DashboardPage() {
                     borderRadius: '999px',
                     border: '1px solid',
                     borderColor:
-                      selectedType === type ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      selectedType === type ? 'var(--color-primary)' : 'var(--color-border)',
                     background:
-                      selectedType === type ? 'rgba(99, 102, 241, 0.25)' : 'transparent',
-                    color: selectedType === type ? '#ffffff' : 'var(--text-secondary)',
+                      selectedType === type ? 'var(--color-primary)' : 'var(--color-surface)',
+                    color: selectedType === type ? '#ffffff' : 'var(--color-text-muted)',
                     cursor: 'pointer',
                     fontWeight: selectedType === type ? 600 : 400,
                     transition: 'all 0.15s ease',
@@ -975,11 +1013,12 @@ export default function DashboardPage() {
                       padding: '12px 14px',
                       borderRadius: '10px',
                       cursor: 'pointer',
-                      border: '1px solid',
-                      borderColor: isSelected ? 'rgba(99, 102, 241, 0.5)' : 'transparent',
+                      border: isSelected ? '1px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
+                      borderLeft: isSelected ? '4px solid var(--color-primary)' : '1px solid var(--color-border-subtle)',
                       background: isSelected
-                        ? 'rgba(99, 102, 241, 0.12)'
-                        : 'rgba(255, 255, 255, 0.02)',
+                        ? 'var(--color-primary-light)'
+                        : 'var(--color-surface)',
+                      boxShadow: isSelected ? 'var(--shadow-card)' : 'none',
                       transition: 'all 0.15s ease',
                     }}
                   >
@@ -997,35 +1036,12 @@ export default function DashboardPage() {
                           fontWeight: 600,
                           padding: '2px 6px',
                           borderRadius: '4px',
-                          background:
-                            job.status === 'completed'
-                              ? 'rgba(16, 185, 129, 0.2)'
-                              : job.status === 'uploaded'
-                                ? 'rgba(59, 130, 246, 0.2)'
-                                : job.status === 'processing'
-                                  ? 'rgba(245, 158, 11, 0.2)'
-                                  : job.status === 'failed'
-                                    ? 'rgba(239, 68, 68, 0.2)'
-                                    : job.status === 'cancelled'
-                                      ? 'rgba(148, 163, 184, 0.2)'
-                                      : 'rgba(99, 102, 241, 0.2)',
-                          color:
-                            job.status === 'completed'
-                              ? '#34d399'
-                              : job.status === 'uploaded'
-                                ? '#60a5fa'
-                                : job.status === 'processing'
-                                  ? '#fbbf24'
-                                  : job.status === 'failed'
-                                    ? '#f87171'
-                                    : job.status === 'cancelled'
-                                      ? '#94a3b8'
-                                      : '#818cf8',
+                          ...getStatusBadgeStyle(job.status),
                         }}
                       >
                         {STATUS_LABELS[job.status] || job.status}
                       </span>
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
                         {formatDateTimeCuiaba(job.createdAt)}
                       </span>
                     </div>
@@ -1033,7 +1049,7 @@ export default function DashboardPage() {
                       style={{
                         fontSize: '0.88rem',
                         fontWeight: 600,
-                        color: '#f8fafc',
+                        color: 'var(--color-text)',
                         marginBottom: '4px',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -1048,7 +1064,7 @@ export default function DashboardPage() {
                         alignItems: 'center',
                         gap: '8px',
                         fontSize: '0.75rem',
-                        color: 'var(--text-secondary)',
+                        color: 'var(--color-text-muted)',
                       }}
                     >
                       <span>{TYPE_LABELS[job.type] || job.type}</span>
@@ -1092,37 +1108,18 @@ export default function DashboardPage() {
                       fontWeight: 600,
                       padding: '2px 8px',
                       borderRadius: '4px',
-                      background:
-                        selectedJob.status === 'completed'
-                          ? 'rgba(16, 185, 129, 0.2)'
-                          : selectedJob.status === 'uploaded'
-                            ? 'rgba(59, 130, 246, 0.2)'
-                            : selectedJob.status === 'processing'
-                              ? 'rgba(245, 158, 11, 0.2)'
-                              : selectedJob.status === 'failed'
-                                ? 'rgba(239, 68, 68, 0.2)'
-                                : 'rgba(148, 163, 184, 0.2)',
-                      color:
-                        selectedJob.status === 'completed'
-                          ? '#34d399'
-                          : selectedJob.status === 'uploaded'
-                            ? '#60a5fa'
-                            : selectedJob.status === 'processing'
-                              ? '#fbbf24'
-                              : selectedJob.status === 'failed'
-                                ? '#f87171'
-                                : '#cbd5e1',
+                      ...getStatusBadgeStyle(selectedJob.status),
                     }}
                   >
                     {STATUS_LABELS[selectedJob.status] || selectedJob.status}
                   </span>
                   {selectedJob.caseReference && (
-                    <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
                       Processo: {selectedJob.caseReference}
                     </span>
                   )}
                 </div>
-                <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: '#f8fafc' }}>
+                <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--color-text)' }}>
                   {selectedJob.title}
                 </h2>
               </div>
@@ -1138,10 +1135,10 @@ export default function DashboardPage() {
                       alignItems: 'center',
                       gap: '6px',
                       padding: '8px 12px',
-                      background: 'rgba(99, 102, 241, 0.12)',
-                      border: '1px solid rgba(99, 102, 241, 0.3)',
+                      background: 'var(--color-primary-light)',
+                      border: '1px solid rgba(27, 81, 77, 0.25)',
                       borderRadius: '8px',
-                      color: '#a5b4fc',
+                      color: 'var(--color-primary)',
                       fontSize: '0.8rem',
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -1162,10 +1159,10 @@ export default function DashboardPage() {
                       alignItems: 'center',
                       gap: '6px',
                       padding: '8px 12px',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid var(--border-subtle)',
+                      background: 'var(--color-surface)',
+                      border: '1px solid var(--color-border)',
                       borderRadius: '8px',
-                      color: '#ffffff',
+                      color: 'var(--color-text)',
                       fontSize: '0.8rem',
                       fontWeight: 500,
                       cursor: 'pointer',
@@ -1186,13 +1183,13 @@ export default function DashboardPage() {
                     gap: '6px',
                     padding: '8px 12px',
                     background: isSelectedJobActive
-                      ? 'rgba(245, 158, 11, 0.1)'
-                      : 'rgba(239, 68, 68, 0.1)',
+                      ? 'var(--color-warning-bg)'
+                      : 'var(--color-danger-bg)',
                     border: isSelectedJobActive
-                      ? '1px solid rgba(245, 158, 11, 0.3)'
-                      : '1px solid rgba(239, 68, 68, 0.3)',
+                      ? '1px solid var(--color-warning-border)'
+                      : '1px solid var(--color-danger-border)',
                     borderRadius: '8px',
-                    color: isSelectedJobActive ? '#fbbf24' : '#fca5a5',
+                    color: isSelectedJobActive ? 'var(--color-warning)' : 'var(--color-danger)',
                     fontSize: '0.8rem',
                     fontWeight: 500,
                     cursor: 'pointer',
@@ -1209,20 +1206,20 @@ export default function DashboardPage() {
             {isSelectedJobActive && (
               <div
                 style={{
-                  background: 'rgba(15, 23, 42, 0.7)',
-                  border: '1px solid rgba(99, 102, 241, 0.35)',
+                  background: 'var(--color-surface-elevated)',
+                  border: '1px solid var(--color-border)',
                   borderRadius: '12px',
                   padding: '16px 20px',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '12px',
-                  boxShadow: '0 4px 16px rgba(0, 0, 0, 0.25)',
+                  boxShadow: 'var(--shadow-card)',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Loader2 size={16} className="animate-spin text-indigo-400" />
-                    <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#f8fafc' }}>
+                    <Loader2 size={16} className="animate-spin" color="var(--color-primary)" />
+                    <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text)' }}>
                       {selectedJob.progress?.stage
                         ? STAGE_LABELS[selectedJob.progress.stage] || selectedJob.progress.stage
                         : selectedJob.status === 'processing'
@@ -1235,18 +1232,19 @@ export default function DashboardPage() {
                         <span
                           style={{
                             fontSize: '0.74rem',
-                            color: '#a5b4fc',
-                            background: 'rgba(99, 102, 241, 0.15)',
+                            color: 'var(--color-primary)',
+                            background: 'var(--color-primary-light)',
                             padding: '2px 8px',
                             borderRadius: '999px',
                             fontWeight: 500,
+                            border: '1px solid rgba(27, 81, 77, 0.2)',
                           }}
                         >
                           Trecho {selectedJob.progress.currentChunk} de {selectedJob.progress.totalChunks}
                         </span>
                       )}
                   </div>
-                  <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#38bdf8' }}>
+                  <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--color-primary)' }}>
                     {selectedJob.progress?.percent !== undefined
                       ? `${selectedJob.progress.percent}%`
                       : selectedJob.status === 'processing'
@@ -1259,7 +1257,7 @@ export default function DashboardPage() {
                 <div
                   style={{
                     height: '8px',
-                    background: 'rgba(255, 255, 255, 0.08)',
+                    background: 'var(--color-border-subtle)',
                     borderRadius: '999px',
                     overflow: 'hidden',
                   }}
@@ -1268,7 +1266,7 @@ export default function DashboardPage() {
                     style={{
                       height: '100%',
                       width: `${Math.min(100, Math.max(5, selectedJob.progress?.percent ?? 10))}%`,
-                      background: 'linear-gradient(90deg, #6366f1, #06b6d4)',
+                      background: 'linear-gradient(90deg, var(--color-primary), var(--color-accent))',
                       borderRadius: '999px',
                       transition: 'width 0.4s ease',
                     }}
@@ -1282,15 +1280,15 @@ export default function DashboardPage() {
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     fontSize: '0.78rem',
-                    color: '#94a3b8',
+                    color: 'var(--color-text-muted)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Activity size={14} color="#60a5fa" />
+                    <Activity size={14} color="var(--color-primary)" />
                     <span>Processando via Google Cloud Run Job & Gemini</span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#cbd5e1' }}>
-                    <Clock size={14} color="#f59e0b" />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-text-muted)' }}>
+                    <Clock size={14} color="var(--color-warning)" />
                     <span>
                       {typeof selectedJob.progress?.estimatedRemainingSeconds === 'number'
                         ? selectedJob.progress.estimatedRemainingSeconds < 60
@@ -1328,7 +1326,7 @@ export default function DashboardPage() {
               style={{
                 display: 'flex',
                 gap: '12px',
-                borderBottom: '1px solid var(--border-subtle)',
+                borderBottom: '1px solid var(--color-border)',
                 paddingBottom: '2px',
               }}
             >
@@ -1342,13 +1340,13 @@ export default function DashboardPage() {
                   padding: '10px 14px',
                   border: 'none',
                   background: 'transparent',
-                  color: activeTab === 'segments' ? '#ffffff' : 'var(--text-secondary)',
+                  color: activeTab === 'segments' ? 'var(--color-primary)' : 'var(--color-text-muted)',
                   fontWeight: activeTab === 'segments' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
                   borderBottom:
                     activeTab === 'segments'
-                      ? '2px solid var(--accent-primary)'
+                      ? '2px solid var(--color-primary)'
                       : '2px solid transparent',
                 }}
               >
@@ -1369,13 +1367,13 @@ export default function DashboardPage() {
                     padding: '10px 14px',
                     border: 'none',
                     background: 'transparent',
-                    color: activeTab === 'visual' ? '#ffffff' : 'var(--text-secondary)',
+                    color: activeTab === 'visual' ? 'var(--color-primary)' : 'var(--color-text-muted)',
                     fontWeight: activeTab === 'visual' ? 600 : 500,
                     fontSize: '0.88rem',
                     cursor: 'pointer',
                     borderBottom:
                       activeTab === 'visual'
-                        ? '2px solid var(--accent-primary)'
+                        ? '2px solid var(--color-primary)'
                         : '2px solid transparent',
                   }}
                 >
@@ -1394,13 +1392,13 @@ export default function DashboardPage() {
                   padding: '10px 14px',
                   border: 'none',
                   background: 'transparent',
-                  color: activeTab === 'report' ? '#ffffff' : 'var(--text-secondary)',
+                  color: activeTab === 'report' ? 'var(--color-primary)' : 'var(--color-text-muted)',
                   fontWeight: activeTab === 'report' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
                   borderBottom:
                     activeTab === 'report'
-                      ? '2px solid var(--accent-primary)'
+                      ? '2px solid var(--color-primary)'
                       : '2px solid transparent',
                 }}
               >
@@ -1418,13 +1416,13 @@ export default function DashboardPage() {
                   padding: '10px 14px',
                   border: 'none',
                   background: 'transparent',
-                  color: activeTab === 'summary' ? '#ffffff' : 'var(--text-secondary)',
+                  color: activeTab === 'summary' ? 'var(--color-primary)' : 'var(--color-text-muted)',
                   fontWeight: activeTab === 'summary' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
                   borderBottom:
                     activeTab === 'summary'
-                      ? '2px solid var(--accent-primary)'
+                      ? '2px solid var(--color-primary)'
                       : '2px solid transparent',
                 }}
               >
@@ -1442,13 +1440,13 @@ export default function DashboardPage() {
                   padding: '10px 14px',
                   border: 'none',
                   background: 'transparent',
-                  color: activeTab === 'metadata' ? '#ffffff' : 'var(--text-secondary)',
+                  color: activeTab === 'metadata' ? 'var(--color-primary)' : 'var(--color-text-muted)',
                   fontWeight: activeTab === 'metadata' ? 600 : 500,
                   fontSize: '0.88rem',
                   cursor: 'pointer',
                   borderBottom:
                     activeTab === 'metadata'
-                      ? '2px solid var(--accent-primary)'
+                      ? '2px solid var(--color-primary)'
                       : '2px solid transparent',
                 }}
               >
@@ -1611,9 +1609,9 @@ export default function DashboardPage() {
                 {inlineSpeakerSuccess && (
                   <div
                     style={{
-                      background: 'rgba(16, 185, 129, 0.12)',
-                      border: '1px solid rgba(16, 185, 129, 0.3)',
-                      color: '#34d399',
+                      background: 'var(--color-success-bg)',
+                      border: '1px solid var(--color-success-border)',
+                      color: 'var(--color-success)',
                       padding: '8px 14px',
                       borderRadius: '8px',
                       fontSize: '0.8rem',
@@ -1642,17 +1640,17 @@ export default function DashboardPage() {
                             id={`seg-card-${seg.id}`}
                             style={{
                               background: isActiveSegment
-                                ? 'rgba(99, 102, 241, 0.12)'
-                                : 'rgba(255, 255, 255, 0.02)',
+                                ? 'var(--color-primary-light)'
+                                : 'var(--color-surface)',
                               border: isActiveSegment
-                                ? '1px solid #6366f1'
-                                : '1px solid var(--border-subtle)',
+                                ? '1px solid var(--color-primary)'
+                                : '1px solid var(--color-border)',
                               borderRadius: '10px',
                               padding: '14px 18px',
                               display: 'flex',
                               flexDirection: 'column',
                               gap: '8px',
-                              boxShadow: isActiveSegment ? '0 0 16px rgba(99, 102, 241, 0.25)' : 'none',
+                              boxShadow: isActiveSegment ? '0 0 12px rgba(27, 81, 77, 0.15)' : 'none',
                               transition: 'all 0.2s ease',
                             }}
                           >
@@ -1676,9 +1674,9 @@ export default function DashboardPage() {
                                   style={{
                                     fontSize: '0.74rem',
                                     fontFamily: 'monospace',
-                                    color: '#38bdf8',
-                                    background: 'rgba(56, 189, 248, 0.1)',
-                                    border: '1px solid rgba(56, 189, 248, 0.25)',
+                                    color: 'var(--color-primary)',
+                                    background: 'var(--color-primary-light)',
+                                    border: '1px solid var(--color-border)',
                                     padding: '2px 8px',
                                     borderRadius: '4px',
                                     cursor: 'pointer',
@@ -1696,11 +1694,11 @@ export default function DashboardPage() {
                                   style={{
                                     fontSize: '0.72rem',
                                     fontFamily: 'monospace',
-                                    background: 'rgba(99, 102, 241, 0.2)',
-                                    color: '#c7d2fe',
+                                    background: 'var(--color-divider)',
+                                    color: 'var(--color-text-muted)',
                                     padding: '2px 6px',
                                     borderRadius: '4px',
-                                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                                    border: '1px solid var(--color-border)',
                                   }}
                                 >
                                   {seg.speakerId}
@@ -1711,11 +1709,12 @@ export default function DashboardPage() {
                                   id={`label-speaker-name-${seg.id}`}
                                   style={{
                                     fontSize: '0.78rem',
-                                    color: '#a5b4fc',
-                                    background: 'rgba(99, 102, 241, 0.15)',
+                                    color: 'var(--color-primary)',
+                                    background: 'var(--color-primary-light)',
                                     padding: '2px 8px',
                                     borderRadius: '4px',
                                     fontWeight: 600,
+                                    border: '1px solid var(--color-border)',
                                   }}
                                 >
                                   {seg.displayName || seg.speakerId}
@@ -1731,9 +1730,9 @@ export default function DashboardPage() {
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: '4px',
-                                    background: 'rgba(99, 102, 241, 0.12)',
-                                    border: '1px solid rgba(99, 102, 241, 0.3)',
-                                    color: '#c7d2fe',
+                                    background: 'var(--color-surface-elevated)',
+                                    border: '1px solid var(--color-border)',
+                                    color: 'var(--color-primary)',
                                     padding: '2px 8px',
                                     borderRadius: '4px',
                                     fontSize: '0.72rem',
@@ -1749,7 +1748,7 @@ export default function DashboardPage() {
                                   <span
                                     style={{
                                       fontSize: '0.72rem',
-                                      color: '#38bdf8',
+                                      color: 'var(--color-accent)',
                                       fontWeight: 600,
                                       display: 'flex',
                                       alignItems: 'center',
@@ -1761,7 +1760,7 @@ export default function DashboardPage() {
                                 )}
                               </div>
 
-                              <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 600 }}>
+                              <span style={{ fontSize: '0.72rem', color: 'var(--color-success)', fontWeight: 600 }}>
                                 {Math.round(seg.confidence * 100)}% precisão
                               </span>
                             </div>
@@ -1770,8 +1769,8 @@ export default function DashboardPage() {
                             {isEditingThis && (
                               <div
                                 style={{
-                                  background: 'rgba(15, 23, 42, 0.85)',
-                                  border: '1px solid rgba(99, 102, 241, 0.45)',
+                                  background: 'var(--color-surface-elevated)',
+                                  border: '1px solid var(--color-primary)',
                                   borderRadius: '8px',
                                   padding: '12px 14px',
                                   display: 'flex',
@@ -1781,13 +1780,13 @@ export default function DashboardPage() {
                                 }}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                  <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#e0e7ff' }}>
+                                  <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-primary)' }}>
                                     Identificar participante ({seg.speakerId}) — Propagará para todas as falas deste orador:
                                   </span>
                                 </div>
                                 <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
                                   <div>
-                                    <label style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', marginBottom: '2px' }}>
+                                    <label style={{ display: 'block', fontSize: '0.7rem', color: 'var(--color-text-muted)', marginBottom: '2px' }}>
                                       Nome Civil / Completo
                                     </label>
                                     <input
@@ -1798,18 +1797,18 @@ export default function DashboardPage() {
                                       placeholder="Ex: Dr. João da Silva"
                                       style={{
                                         width: '100%',
-                                        background: 'rgba(0, 0, 0, 0.4)',
-                                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                                        background: 'var(--color-surface)',
+                                        border: '1px solid var(--color-border)',
                                         borderRadius: '6px',
                                         padding: '6px 10px',
-                                        color: '#ffffff',
+                                        color: 'var(--color-text)',
                                         fontSize: '0.82rem',
                                         outline: 'none',
                                       }}
                                     />
                                   </div>
                                   <div>
-                                    <label style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', marginBottom: '2px' }}>
+                                    <label style={{ display: 'block', fontSize: '0.7rem', color: 'var(--color-text-muted)', marginBottom: '2px' }}>
                                       Função no Ato
                                     </label>
                                     <input
@@ -1820,18 +1819,18 @@ export default function DashboardPage() {
                                       placeholder="Ex: Juiz de Direito, Advogado, Testemunha"
                                       style={{
                                         width: '100%',
-                                        background: 'rgba(0, 0, 0, 0.4)',
-                                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                                        background: 'var(--color-surface)',
+                                        border: '1px solid var(--color-border)',
                                         borderRadius: '6px',
                                         padding: '6px 10px',
-                                        color: '#ffffff',
+                                        color: 'var(--color-text)',
                                         fontSize: '0.82rem',
                                         outline: 'none',
                                       }}
                                     />
                                   </div>
                                   <div>
-                                    <label style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', marginBottom: '2px' }}>
+                                    <label style={{ display: 'block', fontSize: '0.7rem', color: 'var(--color-text-muted)', marginBottom: '2px' }}>
                                       Observações
                                     </label>
                                     <input
@@ -1842,11 +1841,11 @@ export default function DashboardPage() {
                                       placeholder="Ex: OAB/SP 12345, Presente por videoconferência"
                                       style={{
                                         width: '100%',
-                                        background: 'rgba(0, 0, 0, 0.4)',
-                                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                                        background: 'var(--color-surface)',
+                                        border: '1px solid var(--color-border)',
                                         borderRadius: '6px',
                                         padding: '6px 10px',
-                                        color: '#ffffff',
+                                        color: 'var(--color-text)',
                                         fontSize: '0.82rem',
                                         outline: 'none',
                                       }}
@@ -1862,8 +1861,8 @@ export default function DashboardPage() {
                                       padding: '5px 12px',
                                       borderRadius: '6px',
                                       background: 'transparent',
-                                      border: '1px solid var(--border-subtle)',
-                                      color: 'var(--text-secondary)',
+                                      border: '1px solid var(--color-border)',
+                                      color: 'var(--color-text-muted)',
                                       fontSize: '0.76rem',
                                       cursor: 'pointer',
                                     }}
@@ -1878,7 +1877,7 @@ export default function DashboardPage() {
                                     style={{
                                       padding: '5px 14px',
                                       borderRadius: '6px',
-                                      background: 'var(--accent-primary)',
+                                      background: 'var(--color-primary)',
                                       border: 'none',
                                       color: '#ffffff',
                                       fontSize: '0.76rem',
@@ -1892,7 +1891,7 @@ export default function DashboardPage() {
                               </div>
                             )}
 
-                            <p style={{ fontSize: '0.92rem', lineHeight: '1.6', color: '#e2e8f0', margin: 0 }}>
+                            <p style={{ fontSize: '0.92rem', lineHeight: '1.6', color: 'var(--color-text)', margin: 0 }}>
                               {seg.text}
                             </p>
                           </div>
@@ -1903,7 +1902,7 @@ export default function DashboardPage() {
                         style={{
                           padding: '40px',
                           textAlign: 'center',
-                          color: 'var(--text-muted)',
+                          color: 'var(--color-text-muted)',
                         }}
                       >
                         {selectedJob.status === 'processing'
@@ -1921,16 +1920,16 @@ export default function DashboardPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div
                   style={{
-                    background: 'rgba(99, 102, 241, 0.08)',
-                    border: '1px solid rgba(99, 102, 241, 0.25)',
+                    background: 'var(--color-primary-light)',
+                    border: '1px solid var(--color-border)',
                     borderRadius: '10px',
                     padding: '16px 20px',
                   }}
                 >
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 600, color: '#f8fafc', marginBottom: '6px' }}>
+                  <h3 style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--color-primary)', marginBottom: '6px' }}>
                     D. DESCRIÇÃO VISUAL DA GRAVAÇÃO
                   </h3>
-                  <p style={{ fontSize: '0.82rem', color: '#cbd5e1', lineHeight: '1.5', margin: 0 }}>
+                  <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', lineHeight: '1.5', margin: 0 }}>
                     Fatos visualmente observáveis registrados cronologicamente pelo modelo multimodal Gemini,
                     com estrita separação da transcrição literal dos depoimentos. Não há inferência de identidade ou juízo de valor.
                   </p>
@@ -1942,10 +1941,10 @@ export default function DashboardPage() {
                       <div
                         key={`vis-${idx}`}
                         style={{
-                          background: 'rgba(255, 255, 255, 0.02)',
+                          background: 'var(--color-surface)',
                           border: evt.needsReview
-                            ? '1px solid rgba(245, 158, 11, 0.35)'
-                            : '1px solid var(--border-subtle)',
+                            ? '1px solid var(--color-warning)'
+                            : '1px solid var(--color-border)',
                           borderRadius: '10px',
                           padding: '14px 18px',
                           display: 'flex',
@@ -1963,9 +1962,9 @@ export default function DashboardPage() {
                             style={{
                               fontSize: '0.74rem',
                               fontFamily: 'monospace',
-                              color: '#38bdf8',
-                              background: 'rgba(56, 189, 248, 0.1)',
-                              border: '1px solid rgba(56, 189, 248, 0.25)',
+                              color: 'var(--color-primary)',
+                              background: 'var(--color-primary-light)',
+                              border: '1px solid var(--color-border)',
                               padding: '2px 8px',
                               borderRadius: '4px',
                               cursor: 'pointer',
@@ -1981,9 +1980,9 @@ export default function DashboardPage() {
                             <span
                               style={{
                                 fontSize: '0.72rem',
-                                color: '#fbbf24',
-                                background: 'rgba(245, 158, 11, 0.15)',
-                                border: '1px solid rgba(245, 158, 11, 0.3)',
+                                color: 'var(--color-warning)',
+                                background: 'var(--color-warning-bg)',
+                                border: '1px solid var(--color-warning-border)',
                                 padding: '2px 8px',
                                 borderRadius: '4px',
                                 fontWeight: 600,
@@ -1994,7 +1993,7 @@ export default function DashboardPage() {
                           )}
                         </div>
 
-                        <p id={`visual-event-desc-${idx}`} style={{ fontSize: '0.9rem', lineHeight: '1.5', color: '#e2e8f0', margin: 0 }}>
+                        <p id={`visual-event-desc-${idx}`} style={{ fontSize: '0.9rem', lineHeight: '1.5', color: 'var(--color-text)', margin: 0 }}>
                           {evt.description}
                         </p>
 
@@ -2002,11 +2001,11 @@ export default function DashboardPage() {
                           <div
                             style={{
                               fontSize: '0.8rem',
-                              color: '#a5b4fc',
-                              background: 'rgba(99, 102, 241, 0.08)',
+                              color: 'var(--color-gold-text)',
+                              background: 'var(--color-gold-light)',
                               padding: '6px 12px',
                               borderRadius: '6px',
-                              borderLeft: '3px solid #6366f1',
+                              borderLeft: '3px solid var(--color-gold)',
                             }}
                           >
                             <strong>Texto visual exibido:</strong> &ldquo;{evt.visibleText}&rdquo;
@@ -2016,7 +2015,7 @@ export default function DashboardPage() {
                     ))}
                   </div>
                 ) : (
-                  <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                  <div style={{ padding: '36px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
                     {selectedJob.status === 'processing'
                       ? 'Descrição visual sendo gerada junto ao processamento...'
                       : 'Nenhuma descrição visual disponível para esta gravação.'}
@@ -2033,8 +2032,8 @@ export default function DashboardPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div
                   style={{
-                    background: 'rgba(99, 102, 241, 0.08)',
-                    border: '1px solid rgba(99, 102, 241, 0.25)',
+                    background: 'var(--color-surface)',
+                    border: '1px solid var(--color-border)',
                     borderRadius: '10px',
                     padding: '18px',
                   }}
@@ -2043,13 +2042,13 @@ export default function DashboardPage() {
                     style={{
                       fontSize: '0.94rem',
                       fontWeight: 600,
-                      color: '#c7d2fe',
+                      color: 'var(--color-primary)',
                       marginBottom: '8px',
                     }}
                   >
                     Resumo do Registro
                   </h4>
-                  <p style={{ fontSize: '0.9rem', lineHeight: '1.6', color: '#e2e8f0' }}>
+                  <p style={{ fontSize: '0.9rem', lineHeight: '1.6', color: 'var(--color-text)' }}>
                     {selectedJob.result?.summary || 'Nenhum resumo gerado para este arquivo.'}
                   </p>
                 </div>
@@ -2061,17 +2060,17 @@ export default function DashboardPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div
                   style={{
-                    background: 'rgba(0, 0, 0, 0.3)',
+                    background: 'var(--color-surface)',
                     padding: '16px',
                     borderRadius: '10px',
-                    border: '1px solid var(--border-subtle)',
+                    border: '1px solid var(--color-border)',
                   }}
                 >
                   <h4
                     style={{
                       fontSize: '0.9rem',
                       fontWeight: 600,
-                      color: '#f1f5f9',
+                      color: 'var(--color-primary)',
                       marginBottom: '12px',
                     }}
                   >
@@ -2086,48 +2085,48 @@ export default function DashboardPage() {
                     }}
                   >
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Arquivo Original: </span>
-                      <span style={{ color: '#f8fafc' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Arquivo Original: </span>
+                      <span style={{ color: 'var(--color-text)' }}>
                         {selectedJob.audioMetadata?.fileName || 'N/A'}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>MIME Type: </span>
-                      <span style={{ color: '#f8fafc' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>MIME Type: </span>
+                      <span style={{ color: 'var(--color-text)' }}>
                         {selectedJob.audioMetadata?.mimeType || 'N/A'}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Duração Real (ffprobe): </span>
-                      <span style={{ color: '#f8fafc' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Duração Real (ffprobe): </span>
+                      <span style={{ color: 'var(--color-text)' }}>
                         {selectedJob.audioMetadata?.durationSeconds
                           ? formatTimeDisplay(selectedJob.audioMetadata.durationSeconds)
                           : '00:00'}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Tamanho em Disco: </span>
-                      <span style={{ color: '#f8fafc' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Tamanho em Disco: </span>
+                      <span style={{ color: 'var(--color-text)' }}>
                         {selectedJob.audioMetadata?.fileSizeBytes
                           ? formatBytes(selectedJob.audioMetadata.fileSizeBytes)
                           : 'N/A'}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Proprietário (UID): </span>
-                      <code style={{ color: '#a5b4fc', fontSize: '0.76rem' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Proprietário (UID): </span>
+                      <code style={{ color: 'var(--color-accent)', fontSize: '0.76rem' }}>
                         {selectedJob.userId}
                       </code>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Status da Sessão: </span>
-                      <span style={{ color: '#38bdf8' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Status da Sessão: </span>
+                      <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
                         {STATUS_LABELS[selectedJob.status] || selectedJob.status}
                       </span>
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
-                      <span style={{ color: 'var(--text-muted)' }}>URI Privada no Cloud Storage: </span>
-                      <code style={{ color: '#38bdf8', fontSize: '0.78rem' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>URI Privada no Cloud Storage: </span>
+                      <code style={{ color: 'var(--color-accent)', fontSize: '0.78rem' }}>
                         {selectedJob.audioMetadata?.storageUri || 'In-Memory Mock'}
                       </code>
                     </div>
@@ -2136,17 +2135,17 @@ export default function DashboardPage() {
 
                 <div
                   style={{
-                    background: 'rgba(0, 0, 0, 0.3)',
+                    background: 'var(--color-surface)',
                     padding: '16px',
                     borderRadius: '10px',
-                    border: '1px solid var(--border-subtle)',
+                    border: '1px solid var(--color-border)',
                   }}
                 >
                   <h4
                     style={{
                       fontSize: '0.9rem',
                       fontWeight: 600,
-                      color: '#f1f5f9',
+                      color: 'var(--color-primary)',
                       marginBottom: '12px',
                     }}
                   >
@@ -2161,27 +2160,27 @@ export default function DashboardPage() {
                     }}
                   >
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Idioma: </span>
-                      <span style={{ color: '#f8fafc' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Idioma: </span>
+                      <span style={{ color: 'var(--color-text)' }}>
                         {selectedJob.diarizationConfig.languageCode}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Diarização Ativa: </span>
-                      <span style={{ color: '#10b981' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Diarização Ativa: </span>
+                      <span style={{ color: 'var(--color-success)', fontWeight: 600 }}>
                         {selectedJob.diarizationConfig.enableSpeakerDiarization ? 'Sim' : 'Não'}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Faixa de Falantes: </span>
-                      <span style={{ color: '#f8fafc' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Faixa de Falantes: </span>
+                      <span style={{ color: 'var(--color-text)' }}>
                         {selectedJob.diarizationConfig.minSpeakers} a{' '}
                         {selectedJob.diarizationConfig.maxSpeakers}
                       </span>
                     </div>
                     <div>
-                      <span style={{ color: 'var(--text-muted)' }}>Identificador Único: </span>
-                      <code style={{ color: '#94a3b8', fontSize: '0.76rem' }}>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Identificador Único: </span>
+                      <code style={{ color: 'var(--color-text-muted)', fontSize: '0.76rem' }}>
                         {selectedJob.id}
                       </code>
                     </div>
@@ -2208,7 +2207,7 @@ export default function DashboardPage() {
           style={{
             position: 'fixed',
             inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            backgroundColor: 'rgba(20, 37, 43, 0.65)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
@@ -2217,29 +2216,32 @@ export default function DashboardPage() {
           }}
         >
           <div
-            className="glass-panel animate-fade-in"
+            className="animate-fade-in"
             style={{
               width: '100%',
               maxWidth: '520px',
               padding: '28px',
-              backgroundColor: '#0d1322',
+              backgroundColor: 'var(--color-surface)',
+              borderRadius: '14px',
+              border: '1px solid var(--color-border)',
+              boxShadow: '0 20px 40px -10px rgba(20, 37, 43, 0.2)',
             }}
           >
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '6px' }}>
+            <h3 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '6px', color: 'var(--color-text)' }}>
               Nova Sessão de Transcrição
             </h3>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '20px' }}>
+            <p style={{ fontSize: '0.84rem', color: 'var(--color-text-muted)', marginBottom: '20px' }}>
               Envie um arquivo de áudio ou vídeo para armazenamento privado e processamento assíncrono.
             </p>
 
             {formError && (
               <div
                 style={{
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                  background: 'var(--color-danger-bg)',
+                  border: '1px solid var(--color-danger-border)',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  color: '#fca5a5',
+                  color: 'var(--color-danger)',
                   fontSize: '0.84rem',
                   display: 'flex',
                   alignItems: 'center',
@@ -2259,7 +2261,7 @@ export default function DashboardPage() {
                     display: 'block',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    color: '#e2e8f0',
+                    color: 'var(--color-text)',
                     marginBottom: '6px',
                   }}
                 >
@@ -2276,9 +2278,9 @@ export default function DashboardPage() {
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    background: 'rgba(0, 0, 0, 0.4)',
-                    border: '1px solid var(--border-subtle)',
-                    color: '#ffffff',
+                    background: 'var(--color-surface-elevated)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
                     fontSize: '0.88rem',
                     outline: 'none',
                   }}
@@ -2291,7 +2293,7 @@ export default function DashboardPage() {
                     display: 'block',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    color: '#e2e8f0',
+                    color: 'var(--color-text)',
                     marginBottom: '6px',
                   }}
                 >
@@ -2305,9 +2307,9 @@ export default function DashboardPage() {
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    background: '#151d30',
-                    border: '1px solid var(--border-subtle)',
-                    color: '#ffffff',
+                    background: 'var(--color-surface-elevated)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
                     fontSize: '0.88rem',
                     outline: 'none',
                   }}
@@ -2326,7 +2328,7 @@ export default function DashboardPage() {
                     display: 'block',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    color: '#e2e8f0',
+                    color: 'var(--color-text)',
                     marginBottom: '6px',
                   }}
                 >
@@ -2342,9 +2344,9 @@ export default function DashboardPage() {
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    background: 'rgba(0, 0, 0, 0.4)',
-                    border: '1px solid var(--border-subtle)',
-                    color: '#ffffff',
+                    background: 'var(--color-surface-elevated)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
                     fontSize: '0.88rem',
                     outline: 'none',
                   }}
@@ -2357,7 +2359,7 @@ export default function DashboardPage() {
                     display: 'block',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    color: '#e2e8f0',
+                    color: 'var(--color-text)',
                     marginBottom: '6px',
                   }}
                 >
@@ -2372,9 +2374,9 @@ export default function DashboardPage() {
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    background: '#151d30',
-                    border: '1px solid var(--border-subtle)',
-                    color: '#ffffff',
+                    background: 'var(--color-surface-elevated)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
                     fontSize: '0.88rem',
                     outline: 'none',
                   }}
@@ -2387,7 +2389,7 @@ export default function DashboardPage() {
                     display: 'block',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    color: '#e2e8f0',
+                    color: 'var(--color-text)',
                     marginBottom: '6px',
                   }}
                 >
@@ -2403,9 +2405,9 @@ export default function DashboardPage() {
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    background: 'rgba(0, 0, 0, 0.4)',
-                    border: '1px solid var(--border-subtle)',
-                    color: '#ffffff',
+                    background: 'var(--color-surface-elevated)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text)',
                     fontSize: '0.88rem',
                     outline: 'none',
                     resize: 'vertical',
@@ -2420,7 +2422,7 @@ export default function DashboardPage() {
                     display: 'block',
                     fontSize: '0.82rem',
                     fontWeight: 600,
-                    color: '#e2e8f0',
+                    color: 'var(--color-text)',
                     marginBottom: '6px',
                   }}
                 >
@@ -2428,11 +2430,11 @@ export default function DashboardPage() {
                 </label>
                 <div
                   style={{
-                    border: '2px dashed rgba(255, 255, 255, 0.15)',
+                    border: '2px dashed var(--color-border)',
                     borderRadius: '10px',
                     padding: '16px',
                     textAlign: 'center',
-                    background: selectedFile ? 'rgba(99, 102, 241, 0.08)' : 'rgba(0, 0, 0, 0.2)',
+                    background: selectedFile ? 'var(--color-primary-light)' : 'var(--color-surface-elevated)',
                     cursor: 'pointer',
                     position: 'relative',
                   }}
@@ -2473,29 +2475,29 @@ export default function DashboardPage() {
                       }}
                     >
                       {selectedFile.type.startsWith('video') ? (
-                        <FileVideo size={22} color="#38bdf8" />
+                        <FileVideo size={22} color="var(--color-primary)" />
                       ) : (
-                        <FileAudio size={22} color="#818cf8" />
+                        <FileAudio size={22} color="var(--color-accent)" />
                       )}
                       <div style={{ textAlign: 'left' }}>
-                        <div style={{ fontSize: '0.86rem', fontWeight: 600, color: '#f8fafc' }}>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--color-text)' }}>
                           {selectedFile.name}
                         </div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
                           {formatBytes(selectedFile.size)} • {selectedFile.type || 'Formato detectado'}
                         </div>
                       </div>
                     </div>
                   ) : (
                     <div>
-                      <UploadCloud size={28} color="#94a3b8" style={{ margin: '0 auto 6px' }} />
-                      <div style={{ fontSize: '0.84rem', color: '#cbd5e1' }}>
+                      <UploadCloud size={28} color="var(--color-text-muted)" style={{ margin: '0 auto 6px' }} />
+                      <div style={{ fontSize: '0.84rem', color: 'var(--color-text)' }}>
                         Clique ou arraste um arquivo de áudio ou vídeo aqui
                       </div>
                       <div
                         style={{
                           fontSize: '0.72rem',
-                          color: 'var(--text-muted)',
+                          color: 'var(--color-text-muted)',
                           marginTop: '2px',
                         }}
                       >
@@ -2518,8 +2520,8 @@ export default function DashboardPage() {
                     alignItems: 'center',
                     gap: '10px',
                     padding: '12px 14px',
-                    background: 'rgba(99, 102, 241, 0.1)',
-                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                    background: 'var(--color-primary-light)',
+                    border: '1px solid var(--color-border)',
                     borderRadius: '8px',
                   }}
                 >
@@ -2531,7 +2533,7 @@ export default function DashboardPage() {
                     style={{
                       width: '18px',
                       height: '18px',
-                      accentColor: '#6366f1',
+                      accentColor: 'var(--color-primary)',
                       cursor: 'pointer',
                     }}
                   />
@@ -2539,7 +2541,7 @@ export default function DashboardPage() {
                     htmlFor="check-include-visual-description"
                     style={{
                       fontSize: '0.84rem',
-                      color: '#e0e7ff',
+                      color: 'var(--color-text)',
                       cursor: 'pointer',
                       userSelect: 'none',
                     }}
@@ -2557,7 +2559,7 @@ export default function DashboardPage() {
                       display: 'flex',
                       justifyContent: 'space-between',
                       fontSize: '0.76rem',
-                      color: '#cbd5e1',
+                      color: 'var(--color-text-muted)',
                       marginBottom: '4px',
                     }}
                   >
@@ -2567,7 +2569,7 @@ export default function DashboardPage() {
                   <div
                     style={{
                       height: '8px',
-                      background: 'rgba(255, 255, 255, 0.1)',
+                      background: 'var(--color-divider)',
                       borderRadius: '999px',
                       overflow: 'hidden',
                     }}
@@ -2576,7 +2578,7 @@ export default function DashboardPage() {
                       style={{
                         height: '100%',
                         width: `${uploadProgress}%`,
-                        background: 'linear-gradient(90deg, #6366f1, #06b6d4)',
+                        background: 'linear-gradient(90deg, var(--color-primary), var(--color-accent))',
                         transition: 'width 0.2s ease',
                       }}
                     />
@@ -2600,8 +2602,8 @@ export default function DashboardPage() {
                     padding: '10px 16px',
                     borderRadius: '8px',
                     background: 'transparent',
-                    border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text-muted)',
                     fontWeight: 500,
                     fontSize: '0.86rem',
                     cursor: isSubmitting ? 'not-allowed' : 'pointer',
@@ -2616,7 +2618,7 @@ export default function DashboardPage() {
                   style={{
                     padding: '10px 20px',
                     borderRadius: '8px',
-                    background: 'var(--accent-primary)',
+                    background: 'var(--color-primary)',
                     border: 'none',
                     color: '#ffffff',
                     fontWeight: 600,
@@ -2674,7 +2676,7 @@ export default function DashboardPage() {
             left: 0,
             right: 0,
             bottom: 0,
-            background: 'rgba(0, 0, 0, 0.75)',
+            background: 'rgba(20, 37, 43, 0.65)',
             backdropFilter: 'blur(6px)',
             display: 'flex',
             alignItems: 'center',
@@ -2685,30 +2687,30 @@ export default function DashboardPage() {
         >
           <div
             style={{
-              background: '#0f172a',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
               borderRadius: '14px',
               padding: '24px',
               width: '100%',
               maxWidth: '440px',
-              boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.6)',
+              boxShadow: '0 20px 40px -10px rgba(20, 37, 43, 0.25)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <KeyRound size={22} color="#818cf8" />
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: '#f8fafc', margin: 0 }}>
+              <KeyRound size={22} color="var(--color-primary)" />
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--color-text)', margin: 0 }}>
                 Confirmar Senha
               </h3>
             </div>
-            <p style={{ fontSize: '0.84rem', color: '#cbd5e1', marginBottom: '16px', lineHeight: '1.5' }}>
+            <p style={{ fontSize: '0.84rem', color: 'var(--color-text-muted)', marginBottom: '16px', lineHeight: '1.5' }}>
               Por segurança jurídica, confirme sua senha para revalidar a sessão e reproduzir mídias confidenciais.
             </p>
             {reauthError && (
               <div
                 style={{
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  color: '#f87171',
+                  background: 'var(--color-danger-bg)',
+                  border: '1px solid var(--color-danger-border)',
+                  color: 'var(--color-danger)',
                   padding: '8px 12px',
                   borderRadius: '6px',
                   fontSize: '0.8rem',
@@ -2727,11 +2729,11 @@ export default function DashboardPage() {
                 onChange={(e) => setReauthPassword(e.target.value)}
                 required
                 style={{
-                  background: 'rgba(0, 0, 0, 0.4)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'var(--color-surface-elevated)',
+                  border: '1px solid var(--color-border)',
                   borderRadius: '8px',
                   padding: '10px 12px',
-                  color: '#ffffff',
+                  color: 'var(--color-text)',
                   fontSize: '0.88rem',
                   outline: 'none',
                 }}
@@ -2749,8 +2751,8 @@ export default function DashboardPage() {
                     padding: '8px 14px',
                     borderRadius: '8px',
                     background: 'transparent',
-                    border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-secondary)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text-muted)',
                     fontSize: '0.84rem',
                     cursor: 'pointer',
                   }}
@@ -2764,7 +2766,7 @@ export default function DashboardPage() {
                   style={{
                     padding: '8px 18px',
                     borderRadius: '8px',
-                    background: 'var(--accent-primary)',
+                    background: 'var(--color-primary)',
                     border: 'none',
                     color: '#ffffff',
                     fontSize: '0.84rem',

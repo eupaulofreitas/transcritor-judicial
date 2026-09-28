@@ -259,15 +259,14 @@ export function MediaPlayer({
   return (
     <div
       style={{
-        background: 'rgba(15, 23, 42, 0.75)',
-        backdropFilter: 'blur(12px)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--color-surface)',
+        border: '1px solid var(--color-border)',
         borderRadius: '12px',
-        padding: '14px 18px',
+        padding: '16px 20px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '10px',
-        boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.4)',
+        gap: '12px',
+        boxShadow: 'var(--shadow-card)',
       }}
     >
       {/* 
@@ -323,10 +322,10 @@ export function MediaPlayer({
         <div
           style={{
             padding: '8px 14px',
-            background: 'rgba(99, 102, 241, 0.08)',
-            border: '1px solid rgba(99, 102, 241, 0.2)',
+            background: 'var(--color-primary-light)',
+            border: '1px solid rgba(27, 81, 77, 0.2)',
             borderRadius: '8px',
-            color: '#94a3b8',
+            color: 'var(--color-primary)',
             fontSize: '0.82rem',
           }}
         >
@@ -344,9 +343,9 @@ export function MediaPlayer({
             gap: '10px',
             padding: '10px 14px',
             borderRadius: '8px',
-            background: isAuthIssue ? 'rgba(234, 179, 8, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-            border: isAuthIssue ? '1px solid rgba(234, 179, 8, 0.3)' : '1px solid rgba(239, 68, 68, 0.25)',
-            color: isAuthIssue ? '#fde047' : '#f87171',
+            background: isAuthIssue ? 'var(--color-warning-bg)' : 'var(--color-danger-bg)',
+            border: isAuthIssue ? '1px solid var(--color-warning-border)' : '1px solid var(--color-danger-border)',
+            color: isAuthIssue ? 'var(--color-warning)' : 'var(--color-danger)',
             fontSize: '0.82rem',
           }}
         >
@@ -366,7 +365,7 @@ export function MediaPlayer({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                background: 'var(--color-primary)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '6px',
@@ -375,7 +374,7 @@ export function MediaPlayer({
                 fontWeight: 600,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
-                boxShadow: '0 2px 8px rgba(99, 102, 241, 0.35)',
+                boxShadow: '0 2px 6px rgba(27, 81, 77, 0.25)',
               }}
             >
               <KeyRound size={13} />
@@ -392,7 +391,7 @@ export function MediaPlayer({
           onClick={handleSeek}
           style={{
             height: '8px',
-            background: 'rgba(255, 255, 255, 0.1)',
+            background: 'var(--color-border-subtle)',
             borderRadius: '999px',
             position: 'relative',
             cursor: duration > 0 ? 'pointer' : 'default',
@@ -406,7 +405,7 @@ export function MediaPlayer({
               top: 0,
               bottom: 0,
               width: `${Math.min(100, Math.max(0, progressPercent))}%`,
-              background: 'linear-gradient(90deg, #6366f1, #38bdf8)',
+              background: 'linear-gradient(90deg, var(--color-primary), var(--color-accent))',
               borderRadius: '999px',
               transition: 'width 0.1s linear',
             }}
@@ -419,13 +418,13 @@ export function MediaPlayer({
             justifyContent: 'space-between',
             alignItems: 'center',
             fontSize: '0.78rem',
-            color: '#94a3b8',
+            color: 'var(--color-text-muted)',
             fontFamily: 'monospace',
           }}
         >
           <span>{formatTimeDisplay(currentTime)}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Clock size={12} color="#64748b" />
+            <Clock size={12} color="var(--color-text-subtle)" />
             <span>{formatTimeDisplay(duration)}</span>
           </div>
         </div>
@@ -447,15 +446,15 @@ export function MediaPlayer({
             onClick={() => skipSeconds(-10)}
             title="Voltar 10 segundos"
             style={{
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: 'none',
+              background: 'var(--color-surface-elevated)',
+              border: '1px solid var(--color-border)',
               borderRadius: '6px',
               width: '32px',
               height: '32px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#cbd5e1',
+              color: 'var(--color-text)',
               cursor: 'pointer',
             }}
           >
@@ -468,7 +467,7 @@ export function MediaPlayer({
             disabled={!token}
             title={isPlaying ? 'Pausar' : 'Reproduzir'}
             style={{
-              background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+              background: 'var(--color-primary)',
               border: 'none',
               borderRadius: '50%',
               width: '40px',
@@ -478,7 +477,7 @@ export function MediaPlayer({
               justifyContent: 'center',
               color: '#ffffff',
               cursor: token ? 'pointer' : 'not-allowed',
-              boxShadow: '0 2px 10px rgba(99, 102, 241, 0.4)',
+              boxShadow: '0 2px 8px rgba(27, 81, 77, 0.35)',
               transition: 'transform 0.15s ease',
             }}
           >
@@ -489,15 +488,15 @@ export function MediaPlayer({
             onClick={() => skipSeconds(10)}
             title="Avançar 10 segundos"
             style={{
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: 'none',
+              background: 'var(--color-surface-elevated)',
+              border: '1px solid var(--color-border)',
               borderRadius: '6px',
               width: '32px',
               height: '32px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#cbd5e1',
+              color: 'var(--color-text)',
               cursor: 'pointer',
             }}
           >
@@ -508,13 +507,13 @@ export function MediaPlayer({
             onClick={handleRateChange}
             title="Velocidade de reprodução"
             style={{
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
+              background: 'var(--color-surface-elevated)',
+              border: '1px solid var(--color-border)',
               borderRadius: '6px',
               padding: '4px 8px',
               fontSize: '0.75rem',
               fontWeight: 600,
-              color: '#a5b4fc',
+              color: 'var(--color-primary)',
               cursor: 'pointer',
             }}
           >
@@ -533,13 +532,13 @@ export function MediaPlayer({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                background: isVideoVisible ? 'rgba(99, 102, 241, 0.25)' : 'rgba(255, 255, 255, 0.06)',
-                border: isVideoVisible ? '1px solid rgba(99, 102, 241, 0.4)' : '1px solid rgba(255, 255, 255, 0.1)',
+                background: isVideoVisible ? 'var(--color-primary-light)' : 'var(--color-surface-elevated)',
+                border: isVideoVisible ? '1px solid rgba(27, 81, 77, 0.3)' : '1px solid var(--color-border)',
                 borderRadius: '6px',
                 padding: '5px 12px',
                 fontSize: '0.76rem',
                 fontWeight: 600,
-                color: isVideoVisible ? '#a5b4fc' : '#cbd5e1',
+                color: isVideoVisible ? 'var(--color-primary)' : 'var(--color-text)',
                 cursor: 'pointer',
                 transition: 'all 0.15s ease',
               }}
@@ -556,7 +555,7 @@ export function MediaPlayer({
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#94a3b8',
+                color: 'var(--color-text-muted)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -574,7 +573,7 @@ export function MediaPlayer({
               style={{
                 width: '70px',
                 height: '4px',
-                accentColor: '#6366f1',
+                accentColor: 'var(--color-primary)',
                 cursor: 'pointer',
               }}
             />

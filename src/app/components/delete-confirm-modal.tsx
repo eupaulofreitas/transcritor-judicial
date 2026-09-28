@@ -112,17 +112,17 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
         aria-describedby="confirm-dialog-desc"
         className="animate-fade-in"
         style={{
-          backgroundColor: '#0f172a',
+          backgroundColor: 'var(--color-surface)',
           border: isCancelMode
-            ? '1px solid rgba(245, 158, 11, 0.3)'
-            : '1px solid rgba(239, 68, 68, 0.3)',
+            ? '1px solid var(--color-warning-border)'
+            : '1px solid var(--color-danger-border)',
           borderRadius: '16px',
           width: '100%',
           maxWidth: '520px',
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05)',
+          boxShadow: 'var(--shadow-elevated)',
           overflow: 'hidden',
           boxSizing: 'border-box',
         }}
@@ -134,8 +134,8 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '20px 24px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            backgroundColor: 'rgba(15, 23, 42, 0.8)',
+            borderBottom: '1px solid var(--color-border)',
+            backgroundColor: 'var(--color-surface-elevated)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -149,12 +149,12 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                 justifyContent: 'center',
                 flexShrink: 0,
                 backgroundColor: isCancelMode
-                  ? 'rgba(245, 158, 11, 0.15)'
-                  : 'rgba(239, 68, 68, 0.15)',
+                  ? 'var(--color-warning-bg)'
+                  : 'var(--color-danger-bg)',
                 border: isCancelMode
-                  ? '1px solid rgba(245, 158, 11, 0.3)'
-                  : '1px solid rgba(239, 68, 68, 0.3)',
-                color: isCancelMode ? '#f59e0b' : '#ef4444',
+                  ? '1px solid var(--color-warning-border)'
+                  : '1px solid var(--color-danger-border)',
+                color: isCancelMode ? 'var(--color-warning)' : 'var(--color-danger)',
               }}
             >
               {isCancelMode ? <Ban size={22} /> : <AlertTriangle size={22} />}
@@ -165,7 +165,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                 style={{
                   fontSize: '1.125rem',
                   fontWeight: 700,
-                  color: '#f8fafc',
+                  color: 'var(--color-text)',
                   margin: 0,
                   lineHeight: 1.3,
                 }}
@@ -182,12 +182,12 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                     fontWeight: 600,
                     letterSpacing: '0.02em',
                     backgroundColor: isCancelMode
-                      ? 'rgba(245, 158, 11, 0.15)'
-                      : 'rgba(239, 68, 68, 0.15)',
-                    color: isCancelMode ? '#fbbf24' : '#f87171',
+                      ? 'var(--color-warning-bg)'
+                      : 'var(--color-danger-bg)',
+                    color: isCancelMode ? 'var(--color-warning)' : 'var(--color-danger)',
                     border: isCancelMode
-                      ? '1px solid rgba(245, 158, 11, 0.25)'
-                      : '1px solid rgba(239, 68, 68, 0.25)',
+                      ? '1px solid var(--color-warning-border)'
+                      : '1px solid var(--color-danger-border)',
                   }}
                 >
                   {isCancelMode ? 'Interrupção segura' : 'Ação irreversível'}
@@ -203,7 +203,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#94a3b8',
+              color: 'var(--color-text-muted)',
               cursor: isProcessing ? 'not-allowed' : 'pointer',
               padding: '8px',
               borderRadius: '8px',
@@ -215,14 +215,14 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             }}
             onMouseEnter={(e) => {
               if (!isProcessing) {
-                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-                e.currentTarget.style.color = '#ffffff';
+                e.currentTarget.style.backgroundColor = 'var(--color-surface-elevated)';
+                e.currentTarget.style.color = 'var(--color-text)';
               }
             }}
             onMouseLeave={(e) => {
               if (!isProcessing) {
                 e.currentTarget.style.backgroundColor = 'transparent';
-                e.currentTarget.style.color = '#94a3b8';
+                e.currentTarget.style.color = 'var(--color-text-muted)';
               }
             }}
           >
@@ -245,8 +245,8 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           {/* Selected Session Card */}
           <div
             style={{
-              backgroundColor: 'rgba(0, 0, 0, 0.35)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
+              backgroundColor: 'var(--color-surface-elevated)',
+              border: '1px solid var(--color-border)',
               borderRadius: '10px',
               padding: '12px 16px',
             }}
@@ -255,7 +255,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               style={{
                 display: 'block',
                 fontSize: '0.75rem',
-                color: '#94a3b8',
+                color: 'var(--color-text-muted)',
                 fontWeight: 500,
                 marginBottom: '2px',
               }}
@@ -267,7 +267,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                 display: 'block',
                 fontSize: '0.92rem',
                 fontWeight: 600,
-                color: '#f1f5f9',
+                color: 'var(--color-text)',
                 wordBreak: 'break-word',
               }}
             >
@@ -278,18 +278,18 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           {/* Context Explanation */}
           {isCancelMode ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <p style={{ fontSize: '0.88rem', color: '#cbd5e1', lineHeight: 1.5, margin: 0 }}>
+              <p style={{ fontSize: '0.88rem', color: 'var(--color-text)', lineHeight: 1.5, margin: 0 }}>
                 O processamento desta sessão será interrompido de forma segura.
               </p>
 
               {/* Informative Box */}
               <div
                 style={{
-                  backgroundColor: 'rgba(245, 158, 11, 0.08)',
-                  border: '1px solid rgba(245, 158, 11, 0.22)',
+                  backgroundColor: 'var(--color-warning-bg)',
+                  border: '1px solid var(--color-warning-border)',
                   borderRadius: '12px',
                   padding: '14px 16px',
-                  color: '#fcd34d',
+                  color: 'var(--color-warning)',
                 }}
               >
                 <p
@@ -297,7 +297,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                     fontSize: '0.82rem',
                     fontWeight: 600,
                     margin: '0 0 8px 0',
-                    color: '#fbbf24',
+                    color: 'var(--color-warning)',
                   }}
                 >
                   Informações sobre o cancelamento:
@@ -308,7 +308,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                     paddingLeft: '20px',
                     fontSize: '0.8rem',
                     lineHeight: 1.6,
-                    color: '#fde68a',
+                    color: 'var(--color-warning)',
                   }}
                 >
                   <li>O processamento atual será cancelado;</li>
@@ -320,18 +320,18 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <p style={{ fontSize: '0.88rem', color: '#cbd5e1', lineHeight: 1.5, margin: 0 }}>
+              <p style={{ fontSize: '0.88rem', color: 'var(--color-text)', lineHeight: 1.5, margin: 0 }}>
                 Tem certeza de que deseja excluir esta sessão de transcrição?
               </p>
 
               {/* Warning Destructive Box */}
               <div
                 style={{
-                  backgroundColor: 'rgba(239, 68, 68, 0.08)',
-                  border: '1px solid rgba(239, 68, 68, 0.22)',
+                  backgroundColor: 'var(--color-danger-bg)',
+                  border: '1px solid var(--color-danger-border)',
                   borderRadius: '12px',
                   padding: '14px 16px',
-                  color: '#fca5a5',
+                  color: 'var(--color-danger)',
                 }}
               >
                 <p
@@ -339,7 +339,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                     fontSize: '0.82rem',
                     fontWeight: 600,
                     margin: '0 0 8px 0',
-                    color: '#f87171',
+                    color: 'var(--color-danger)',
                   }}
                 >
                   Esta ação apagará permanentemente:
@@ -350,7 +350,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                     paddingLeft: '20px',
                     fontSize: '0.8rem',
                     lineHeight: 1.6,
-                    color: '#fecaca',
+                    color: 'var(--color-danger)',
                   }}
                 >
                   <li>A transcrição;</li>
@@ -363,7 +363,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                   style={{
                     fontSize: '0.8rem',
                     fontWeight: 600,
-                    color: '#f87171',
+                    color: 'var(--color-danger)',
                     margin: '10px 0 0 0',
                   }}
                 >
@@ -382,9 +382,9 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                 gap: '8px',
                 padding: '12px 14px',
                 borderRadius: '8px',
-                backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                color: '#f87171',
+                backgroundColor: 'var(--color-danger-bg)',
+                border: '1px solid var(--color-danger-border)',
+                color: 'var(--color-danger)',
                 fontSize: '0.82rem',
               }}
             >
@@ -398,8 +398,8 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
         <div
           style={{
             padding: '16px 24px',
-            backgroundColor: 'rgba(10, 15, 29, 0.65)',
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+            backgroundColor: 'var(--color-surface-elevated)',
+            borderTop: '1px solid var(--color-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'flex-end',
@@ -414,30 +414,16 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             onClick={onClose}
             disabled={isProcessing}
             style={{
-              backgroundColor: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
+              backgroundColor: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
               borderRadius: '10px',
               padding: '10px 18px',
-              color: '#cbd5e1',
+              color: 'var(--color-text)',
               fontSize: '0.86rem',
               fontWeight: 500,
               cursor: isProcessing ? 'not-allowed' : 'pointer',
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease',
               minHeight: '42px',
-            }}
-            onMouseEnter={(e) => {
-              if (!isProcessing) {
-                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
-                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
-                e.currentTarget.style.color = '#ffffff';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (!isProcessing) {
-                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
-                e.currentTarget.style.color = '#cbd5e1';
-              }
             }}
           >
             {isCancelMode ? 'Voltar' : 'Cancelar'}
@@ -453,10 +439,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               gap: '8px',
-              backgroundColor: isCancelMode ? '#d97706' : '#dc2626',
-              backgroundImage: isCancelMode
-                ? 'linear-gradient(135deg, #f59e0b, #d97706)'
-                : 'linear-gradient(135deg, #ef4444, #dc2626)',
+              backgroundColor: isCancelMode ? 'var(--color-warning)' : 'var(--color-danger)',
               border: 'none',
               borderRadius: '10px',
               padding: '10px 20px',
@@ -465,8 +448,8 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
               fontWeight: 600,
               cursor: isProcessing ? 'wait' : 'pointer',
               boxShadow: isCancelMode
-                ? '0 4px 14px rgba(245, 158, 11, 0.35)'
-                : '0 4px 14px rgba(239, 68, 68, 0.35)',
+                ? '0 4px 14px rgba(139, 114, 72, 0.35)'
+                : '0 4px 14px rgba(135, 84, 66, 0.35)',
               transition: 'opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease',
               opacity: isProcessing ? 0.7 : 1,
               minHeight: '42px',

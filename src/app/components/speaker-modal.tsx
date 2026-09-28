@@ -285,7 +285,7 @@ export function SpeakerModal({
         left: 0,
         right: 0,
         bottom: 0,
-        background: 'rgba(0, 0, 0, 0.75)',
+        background: 'rgba(20, 37, 43, 0.6)',
         backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'center',
@@ -296,15 +296,15 @@ export function SpeakerModal({
     >
       <div
         style={{
-          background: '#0f172a',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
+          background: 'var(--color-surface)',
+          border: '1px solid var(--color-border)',
           borderRadius: '14px',
           width: '100%',
           maxWidth: '720px',
           maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.6)',
+          boxShadow: 'var(--shadow-elevated)',
           overflow: 'hidden',
         }}
       >
@@ -315,7 +315,8 @@ export function SpeakerModal({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '18px 24px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            borderBottom: '1px solid var(--color-border)',
+            background: 'var(--color-surface-elevated)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -324,20 +325,21 @@ export function SpeakerModal({
                 width: '36px',
                 height: '36px',
                 borderRadius: '8px',
-                background: 'rgba(99, 102, 241, 0.15)',
-                color: '#818cf8',
+                background: 'var(--color-primary-light)',
+                color: 'var(--color-primary)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                border: '1px solid rgba(27, 81, 77, 0.2)',
               }}
             >
               <Users size={20} />
             </div>
             <div>
-              <h2 style={{ fontSize: '1.05rem', fontWeight: 600, color: '#f8fafc', margin: 0 }}>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--color-text)', margin: 0 }}>
                 Identificar Falantes
               </h2>
-              <p style={{ fontSize: '0.75rem', color: '#94a3b8', margin: '2px 0 0' }}>
+              <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '2px 0 0' }}>
                 Ouça trechos reais de cada participante para atribuir nomes civis e funções com 100% de precisão.
               </p>
             </div>
@@ -348,7 +350,7 @@ export function SpeakerModal({
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#94a3b8',
+              color: 'var(--color-text-muted)',
               cursor: 'pointer',
               padding: '6px',
               borderRadius: '6px',
@@ -361,8 +363,8 @@ export function SpeakerModal({
         {/* SINGLE REUSABLE CONTEXTUAL PLAYER BAR */}
         <div
           style={{
-            background: 'rgba(30, 41, 59, 0.65)',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            background: 'var(--color-surface-elevated)',
+            borderBottom: '1px solid var(--color-border)',
             padding: '12px 24px',
             display: 'flex',
             flexDirection: 'column',
@@ -418,10 +420,11 @@ export function SpeakerModal({
                     fontFamily: 'monospace',
                     fontSize: '0.74rem',
                     fontWeight: 700,
-                    background: 'rgba(99, 102, 241, 0.25)',
-                    color: '#c7d2fe',
+                    background: 'var(--color-primary-light)',
+                    color: 'var(--color-primary)',
                     padding: '2px 8px',
                     borderRadius: '4px',
+                    border: '1px solid rgba(27, 81, 77, 0.25)',
                     whiteSpace: 'nowrap',
                   }}
                 >
@@ -431,7 +434,7 @@ export function SpeakerModal({
                 <span
                   style={{
                     fontSize: '0.78rem',
-                    color: '#e2e8f0',
+                    color: 'var(--color-text)',
                     fontStyle: 'italic',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -446,7 +449,7 @@ export function SpeakerModal({
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {activeSpeakerSegments.length > 1 && (
-                  <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
                     Trecho {currentSegmentIndex + 1} de {activeSpeakerSegments.length}
                   </span>
                 )}
@@ -457,7 +460,8 @@ export function SpeakerModal({
                       alignItems: 'center',
                       gap: '4px',
                       fontSize: '0.72rem',
-                      color: '#38bdf8',
+                      color: 'var(--color-primary)',
+                      fontWeight: 600,
                     }}
                   >
                     <span
@@ -465,7 +469,7 @@ export function SpeakerModal({
                         width: '6px',
                         height: '6px',
                         borderRadius: '50%',
-                        background: '#38bdf8',
+                        background: 'var(--color-primary)',
                         animation: 'pulse 1s infinite',
                       }}
                     />
@@ -475,8 +479,8 @@ export function SpeakerModal({
               </div>
             </div>
           ) : (
-            <div style={{ fontSize: '0.76rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Volume2 size={14} color="#818cf8" />
+            <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Volume2 size={14} color="var(--color-primary)" />
               <span>Clique no botão <strong>&ldquo;Ouvir trecho&rdquo;</strong> de qualquer falante para reproduzir uma amostra de áudio/vídeo.</span>
             </div>
           )}
@@ -504,9 +508,9 @@ export function SpeakerModal({
                   gap: '8px',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  color: '#f87171',
+                  background: 'var(--color-danger-bg)',
+                  border: '1px solid var(--color-danger-border)',
+                  color: 'var(--color-danger)',
                   fontSize: '0.82rem',
                 }}
               >
@@ -524,10 +528,10 @@ export function SpeakerModal({
                 <div
                   key={item.speakerId}
                   style={{
-                    background: isSelected ? 'rgba(99, 102, 241, 0.08)' : 'rgba(255, 255, 255, 0.03)',
+                    background: isSelected ? 'var(--color-primary-light)' : 'var(--color-surface)',
                     border: isSelected
-                      ? '1px solid rgba(99, 102, 241, 0.35)'
-                      : '1px solid rgba(255, 255, 255, 0.06)',
+                      ? '1px solid var(--color-primary)'
+                      : '1px solid var(--color-border)',
                     borderRadius: '10px',
                     padding: '16px',
                     display: 'flex',
@@ -543,15 +547,16 @@ export function SpeakerModal({
                           fontFamily: 'monospace',
                           fontSize: '0.76rem',
                           fontWeight: 700,
-                          background: 'rgba(99, 102, 241, 0.2)',
-                          color: '#a5b4fc',
+                          background: 'var(--color-surface-elevated)',
+                          color: 'var(--color-primary)',
                           padding: '2px 8px',
                           borderRadius: '4px',
+                          border: '1px solid var(--color-border)',
                         }}
                       >
                         {item.technicalLabel}
                       </span>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#f1f5f9' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text)' }}>
                         Falante {idx + 1}
                       </span>
                     </div>
@@ -570,16 +575,16 @@ export function SpeakerModal({
                               gap: '6px',
                               background:
                                 isSelected && isPlayingSnippet
-                                  ? 'rgba(239, 68, 68, 0.2)'
-                                  : 'linear-gradient(135deg, #4f46e5, #6366f1)',
-                              border: isSelected && isPlayingSnippet ? '1px solid rgba(239, 68, 68, 0.4)' : 'none',
+                                  ? 'var(--color-danger)'
+                                  : 'var(--color-primary)',
+                              border: 'none',
                               color: '#ffffff',
                               borderRadius: '6px',
                               padding: '5px 12px',
                               fontSize: '0.74rem',
                               fontWeight: 600,
                               cursor: 'pointer',
-                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
+                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.15)',
                             }}
                           >
                             {isSelected && isPlayingSnippet ? (
@@ -604,9 +609,9 @@ export function SpeakerModal({
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '4px',
-                                background: 'rgba(255, 255, 255, 0.06)',
-                                border: '1px solid rgba(255, 255, 255, 0.1)',
-                                color: '#cbd5e1',
+                                background: 'var(--color-surface-elevated)',
+                                border: '1px solid var(--color-border)',
+                                color: 'var(--color-text)',
                                 borderRadius: '6px',
                                 padding: '5px 8px',
                                 fontSize: '0.72rem',
@@ -619,7 +624,7 @@ export function SpeakerModal({
                           )}
                         </>
                       ) : (
-                        <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--color-text-subtle)' }}>
                           Nenhum trecho registrado
                         </span>
                       )}
@@ -628,7 +633,7 @@ export function SpeakerModal({
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '10px' }}>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
+                      <label style={{ display: 'block', fontSize: '0.73rem', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
                         Nome Completo / Identificação
                       </label>
                       <input
@@ -639,11 +644,11 @@ export function SpeakerModal({
                         onChange={(e) => handleChange(idx, 'displayName', e.target.value)}
                         style={{
                           width: '100%',
-                          background: 'rgba(0, 0, 0, 0.4)',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          background: 'var(--color-surface-elevated)',
+                          border: '1px solid var(--color-border)',
                           borderRadius: '6px',
                           padding: '8px 10px',
-                          color: '#f8fafc',
+                          color: 'var(--color-text)',
                           fontSize: '0.84rem',
                           outline: 'none',
                         }}
@@ -651,7 +656,7 @@ export function SpeakerModal({
                     </div>
 
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
+                      <label style={{ display: 'block', fontSize: '0.73rem', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
                         Função no Processo
                       </label>
                       <select
@@ -660,11 +665,11 @@ export function SpeakerModal({
                         onChange={(e) => handleChange(idx, 'role', e.target.value)}
                         style={{
                           width: '100%',
-                          background: '#1e293b',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          background: 'var(--color-surface-elevated)',
+                          border: '1px solid var(--color-border)',
                           borderRadius: '6px',
                           padding: '8px 10px',
-                          color: '#f8fafc',
+                          color: 'var(--color-text)',
                           fontSize: '0.84rem',
                           outline: 'none',
                         }}
@@ -680,7 +685,7 @@ export function SpeakerModal({
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.73rem', color: '#94a3b8', marginBottom: '4px' }}>
+                    <label style={{ display: 'block', fontSize: '0.73rem', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
                       Observações / Anotações
                     </label>
                     <input
@@ -691,11 +696,11 @@ export function SpeakerModal({
                       onChange={(e) => handleChange(idx, 'notes', e.target.value)}
                       style={{
                         width: '100%',
-                        background: 'rgba(0, 0, 0, 0.4)',
-                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                        background: 'var(--color-surface-elevated)',
+                        border: '1px solid var(--color-border)',
                         borderRadius: '6px',
                         padding: '7px 10px',
-                        color: '#f8fafc',
+                        color: 'var(--color-text)',
                         fontSize: '0.82rem',
                         outline: 'none',
                       }}
@@ -710,8 +715,8 @@ export function SpeakerModal({
           <div
             style={{
               padding: '16px 24px',
-              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-              background: '#090d16',
+              borderTop: '1px solid var(--color-border)',
+              background: 'var(--color-surface-elevated)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'flex-end',
@@ -723,9 +728,9 @@ export function SpeakerModal({
               type="button"
               onClick={onClose}
               style={{
-                background: 'transparent',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                color: '#cbd5e1',
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text)',
                 padding: '9px 18px',
                 borderRadius: '8px',
                 fontSize: '0.84rem',
@@ -742,7 +747,7 @@ export function SpeakerModal({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                background: 'var(--color-primary)',
                 color: '#ffffff',
                 border: 'none',
                 padding: '9px 20px',
@@ -750,7 +755,7 @@ export function SpeakerModal({
                 fontSize: '0.84rem',
                 fontWeight: 600,
                 cursor: isSaving ? 'not-allowed' : 'pointer',
-                boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
+                boxShadow: '0 4px 14px rgba(27, 81, 77, 0.3)',
               }}
             >
               <Check size={16} />
