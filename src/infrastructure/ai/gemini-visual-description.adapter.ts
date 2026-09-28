@@ -51,10 +51,17 @@ export class GeminiVisualDescriptionAdapter implements VisualDescriptionPort {
   private readonly client: GeminiMultimodalClientLike;
   public readonly model: string;
 
-  constructor(clientOrConfig?: GeminiMultimodalClientLike | GeminiVisualDescriptionConfig | GoogleGenAI) {
+  constructor(clientOrConfig?: GeminiMultimodalClientLike | GeminiVisualDescriptionConfig | GoogleGenAI | string) {
     const defaultModel = process.env.GEMINI_VISUAL_MODEL || 'gemini-3.8-flash';
 
-    if (clientOrConfig && 'files' in clientOrConfig && 'models' in clientOrConfig) {
+    if (typeof clientOrConfig === 'string') {
+      this.model = defaultModel;
+      const cleanKey = clientOrConfig.replace(/^\uFEFF/, '').trim();
+      this.client = (new GoogleGenAI(cleanKey ? { apiKey: cleanKey } : {})) as unknown as GeminiMultimodalClientLike;
+      return;
+    }
+
+    if (clientOrConfig && typeof clientOrConfig === 'object' && 'files' in clientOrConfig && 'models' in clientOrConfig) {
       this.client = clientOrConfig as GeminiMultimodalClientLike;
       this.model = defaultModel;
       return;
@@ -120,7 +127,12 @@ export class GeminiVisualDescriptionAdapter implements VisualDescriptionPort {
       const response = await this.client.models.generateContent({
         model: this.model,
         contents: [
-          fileUpload,
+          {
+            fileData: {
+              fileUri: fileUpload.uri,
+              mimeType,
+            },
+          },
           'Descreva os eventos visuais relevantes observados no vídeo em conformidade estrita com as instruções do sistema.',
         ],
         config: {
