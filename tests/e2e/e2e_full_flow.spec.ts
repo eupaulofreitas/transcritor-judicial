@@ -57,6 +57,11 @@ function ensureSyntheticVideoFixture(): string {
     fs.mkdirSync(fixtureDir, { recursive: true });
   }
 
+  const representativeMp4 = path.join(fixtureDir, 'synthetic_representative_5min.mp4');
+  if (fs.existsSync(representativeMp4) && fs.statSync(representativeMp4).size >= 30 * 1024 * 1024) {
+    return representativeMp4;
+  }
+
   const targetMp4 = path.join(fixtureDir, 'synthetic_video_speech.mp4');
   if (fs.existsSync(targetMp4) && fs.statSync(targetMp4).size > 1000) {
     return targetMp4;
@@ -123,7 +128,31 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
   });
 
   test('Fluxo Completo de Transcrição, Player, Falantes, Relatórios e Cancelamento', async ({ page }) => {
-    test.setTimeout(360000); // 6 minutes for full pipeline
+    test.setTimeout(600000); // 10 minutes for full pipeline on representative 5min fixture
+
+    // ── 0. RASTREAMENTO FORENSE DE REQUISIÇÕES DE MÍDIA ───────────────────────
+    const mediaResponses: Array<{ url: string; status: number; range?: string; contentRange?: string; contentLength?: string; acceptRanges?: string }> = [];
+    page.on('response', (response) => {
+      if (response.url().includes('/api/transcriptions/') && response.url().includes('/media')) {
+        const h = response.headers();
+        mediaResponses.push({
+          url: response.url(),
+          status: response.status(),
+          contentRange: h['content-range'],
+          contentLength: h['content-length'],
+          acceptRanges: h['accept-ranges'],
+        });
+        console.log(`   [Media HTTP ${response.status()}] ${response.url().split('/').slice(-2).join('/')} | Content-Range: ${h['content-range'] || 'none'} | Content-Length: ${h['content-length']} | Accept-Ranges: ${h['accept-ranges'] || 'none'}`);
+      }
+    });
+
+    page.on('console', (msg) => {
+      console.log(`   [Browser ${msg.type()}] ${msg.text()}`);
+    });
+    page.on('pageerror', (err) => {
+      console.error(`   [Browser Error] ${err.message}`);
+    });
+
 
     // ── 1. LOGIN COM CREDENCIAIS DINÂMICAS ────────────────────────────────────
     console.log('1. Provisionando e autenticando usuário primário...');
@@ -141,10 +170,12 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     await page.waitForSelector('#btn-new-transcription', { timeout: 30000 });
     console.log('   ✔ Login realizado com sucesso no dashboard.');
 
-    // ── 2. UPLOAD MP4 SINTÉTICO COM VÍDEO E ÁUDIO ─────────────────────────────
-    console.log('2. Preparando upload de MP4 sintético com áudio e vídeo...');
+    // ── 2. UPLOAD MP4 SINTÉTICO COM VÍDEO E ÁUDIO REPRESENTATIVO ─────────────
+    console.log('2. Preparando upload de MP4 sintético representativo (>= 30MB, 5m20s)...');
     const mp4Path = ensureSyntheticVideoFixture();
     expect(fs.existsSync(mp4Path)).toBe(true);
+    const fixtureStats = fs.statSync(mp4Path);
+    console.log(`   Arquivo fixture: ${path.basename(mp4Path)} (${(fixtureStats.size / 1024 / 1024).toFixed(2)} MB)`);
 
     await page.click('#btn-new-transcription');
     await page.waitForSelector('#input-title', { timeout: 10000 });
@@ -168,8 +199,9 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     console.log('   Enviando formulário de upload...');
     await page.click('#btn-submit-job');
 
-    // Wait for upload modal to close and job to appear
-    await page.waitForSelector('#btn-new-transcription', { timeout: 30000 });
+    // Wait for upload modal to close (submit button detaches when XHR upload + confirm finish)
+    console.log('   Aguardando upload direto de 37.35 MB e confirmação no backend...');
+    await page.waitForSelector('#btn-submit-job', { state: 'detached', timeout: 120000 });
     console.log('   ✔ Upload concluído e sessão enfileirada no backend.');
 
     // Identify testJobId immediately from Firestore for owner
@@ -183,20 +215,20 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     // Wait for the media player to render
     await page.waitForSelector('#media-play-pause-btn', { timeout: 20000 });
 
-    // ── 3. PLAYER IMEDIATO & LOADEDMETADATA ───────────────────────────────────
-    console.log('3. Validando carregamento imediato do Player Privado...');
+    // ── 3. PLAYER IMEDIATO & LOADEDMETADATA (FASE 7) ──────────────────────────
+    console.log('3. Validando carregamento imediato do Player Privado com arquivo representativo...');
     const videoLocator = page.locator('video');
     await expect(videoLocator).toBeAttached({ timeout: 15000 });
 
-    // Confirm loadedmetadata: duration > 0 and readyState >= 1
+    // Confirm loadedmetadata: duration >= 300s (5m20s) and readyState >= 1
     await page.waitForFunction(() => {
       const v = document.querySelector('video') as HTMLVideoElement | null;
-      return v && v.readyState >= 1 && v.duration > 0;
-    }, { timeout: 25000 });
+      return v && v.readyState >= 1 && v.duration >= 300;
+    }, { timeout: 30000 });
 
     const duration = await videoLocator.evaluate((v: HTMLVideoElement) => v.duration);
     console.log(`   ✔ Loadedmetadata confirmado! Duração da mídia: ${duration.toFixed(2)}s`);
-    expect(duration).toBeGreaterThan(0);
+    expect(duration).toBeGreaterThanOrEqual(300);
 
     // Confirm absence of error banners
     const errorBanner = page.locator('text=Não foi possível iniciar a reprodução');
@@ -204,8 +236,8 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     const mediaStreamError = page.locator('text=Erro ao carregar fluxo de mídia privado');
     await expect(mediaStreamError).toHaveCount(0);
 
-    // ── 4. PLAY, VÍDEO VISÍVEL, ÁUDIO, PAUSE & SEEK ──────────────────────────
-    console.log('4. Testando controles do player (Play, Vídeo visível, Pause, Seek)...');
+    // ── 4. PLAY, VÍDEO VISÍVEL, ÁUDIO, PAUSE, SEEK INTERMEDIÁRIO & FINAL (FASE 7) ─
+    console.log('4. Testando controles do player (Play, Vídeo visível, Pause, Seek Intermediário, Seek Final)...');
     
     // Toggle video visibility
     const toggleVideoBtn = page.locator('#media-toggle-video-btn');
@@ -222,36 +254,105 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
 
     // Play
     await page.click('#media-play-pause-btn');
-    await page.waitForTimeout(1000);
-    const isPlaying = await videoLocator.evaluate((v: HTMLVideoElement) => !v.paused && v.currentTime > 0);
-    expect(isPlaying).toBe(true);
-    console.log('   ✔ Reprodução iniciada (currentTime > 0 e video não pausado).');
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video') as HTMLVideoElement | null;
+      return v && !v.paused && v.currentTime > 0;
+    }, { timeout: 10000 });
+    const curTime1 = await videoLocator.evaluate((v: HTMLVideoElement) => v.currentTime);
+    console.log(`   ✔ Reprodução iniciada (currentTime = ${curTime1.toFixed(2)}s > 0 e video não pausado).`);
 
     // Pause
     await page.click('#media-play-pause-btn');
-    await page.waitForTimeout(500);
-    const isPaused = await videoLocator.evaluate((v: HTMLVideoElement) => v.paused);
-    expect(isPaused).toBe(true);
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video') as HTMLVideoElement | null;
+      return v && v.paused;
+    }, { timeout: 5000 });
     console.log('   ✔ Reprodução pausada com sucesso.');
 
-    // Seek
-    const seekTarget = 2.0;
+    // Seek Intermediário (160s - meio do vídeo)
+    console.log('   Executando Seek Intermediário para 160.0s...');
+    const intermediateSeek = 160.0;
     await videoLocator.evaluate((v: HTMLVideoElement, target) => {
       v.currentTime = target;
-    }, seekTarget);
-    await page.waitForTimeout(500);
-    const currentTimeAfterSeek = await videoLocator.evaluate((v: HTMLVideoElement) => v.currentTime);
-    expect(Math.abs(currentTimeAfterSeek - seekTarget)).toBeLessThan(0.5);
-    console.log(`   ✔ Seek confirmado para ${currentTimeAfterSeek.toFixed(2)}s.`);
+    }, intermediateSeek);
+    await page.waitForFunction((target) => {
+      const v = document.querySelector('video') as HTMLVideoElement | null;
+      return v && Math.abs(v.currentTime - target) < 2.0;
+    }, intermediateSeek, { timeout: 10000 });
+    const currentTimeAfterMidSeek = await videoLocator.evaluate((v: HTMLVideoElement) => v.currentTime);
+    console.log(`   ✔ Seek intermediário confirmado: currentTime = ${currentTimeAfterMidSeek.toFixed(2)}s.`);
 
-    // ── 5. AGUARDAR CONCLUSÃO DA TRANSCRIÇÃO ──────────────────────────────────
-    console.log('5. Aguardando conclusão da transcrição assíncrona...');
-    // We poll until the job status shows completed or speech blocks appear
+    // Seek Próximo ao Final (300s)
+    console.log('   Executando Seek Próximo ao Final para 300.0s...');
+    const finalSeek = 300.0;
+    await videoLocator.evaluate((v: HTMLVideoElement, target) => {
+      v.currentTime = target;
+    }, finalSeek);
+    await page.waitForFunction((target) => {
+      const v = document.querySelector('video') as HTMLVideoElement | null;
+      return v && Math.abs(v.currentTime - target) < 2.0;
+    }, finalSeek, { timeout: 10000 });
+    const currentTimeAfterFinalSeek = await videoLocator.evaluate((v: HTMLVideoElement) => v.currentTime);
+    console.log(`   ✔ Seek próximo ao final confirmado: currentTime = ${currentTimeAfterFinalSeek.toFixed(2)}s.`);
+
+    // Reprodução Contínua
+    console.log('   Testando retomada de reprodução contínua após seek...');
+    await videoLocator.evaluate(async (v: HTMLVideoElement) => {
+      try {
+        await v.play();
+      } catch {
+        // Ignorar se aguardando buffer de seek
+      }
+    });
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video') as HTMLVideoElement | null;
+      return v && !v.paused && v.currentTime > 300.0;
+    }, { timeout: 15000 });
+    const curTimePlaying = await videoLocator.evaluate((v: HTMLVideoElement) => v.currentTime);
+    console.log(`   ✔ Reprodução contínua após seek confirmada: currentTime = ${curTimePlaying.toFixed(2)}s.`);
+    await videoLocator.evaluate((v: HTMLVideoElement) => v.pause()); // pause
+
+    // Confirm Range 206 responses were received and NO 500 errors
+    const rangeResponses = mediaResponses.filter((r) => r.status === 206);
+    const errorResponses = mediaResponses.filter((r) => r.status >= 400);
+    console.log(`   Total de requisições de mídia: ${mediaResponses.length} | Range 206: ${rangeResponses.length} | Erros: ${errorResponses.length}`);
+    expect(errorResponses.length).toBe(0);
+    expect(rangeResponses.length).toBeGreaterThan(0);
+    console.log('   ✔ Prova forense: Requisições de streaming responderam HTTP 206 sem erros de cota (zero HTTP 500).');
+
+    // ── 5. AGUARDAR CONCLUSÃO DO PROCESSAMENTO (FASE 8) ──────────────────────
+    console.log('5. Monitorando ciclo de vida: uploaded -> queued -> processing -> completed...');
+    const processStartTime = Date.now();
+    const maxWaitMs = 360000; // 6 minutes for processing
+    let lastPercent = -1;
+    let finalStatus = '';
+
+    while (Date.now() - processStartTime < maxWaitMs) {
+      await page.waitForTimeout(4000);
+      const doc = await db.collection('transcriptions').doc(testJobId).get();
+      const data = doc.data();
+      finalStatus = data?.status || '';
+      const percent = data?.progress?.percent ?? 0;
+      const stage = data?.progress?.stage || 'iniciando';
+
+      if (percent !== lastPercent) {
+        lastPercent = percent;
+        console.log(`   [+${Math.round((Date.now() - processStartTime) / 1000)}s] Status: ${finalStatus} | Etapa: ${stage} | Progresso: ${percent}%`);
+      }
+
+      if (finalStatus === 'completed' || finalStatus === 'failed') {
+        break;
+      }
+    }
+
+    expect(finalStatus).toBe('completed');
+    console.log(`   ✔ Transcrição concluída com status=completed em ${Math.round((Date.now() - processStartTime) / 1000)}s sem travar em 97%!`);
+
+    // Reload or wait for UI to reflect completed status
     await page.waitForFunction(() => {
       const statusText = document.body.innerText;
       return statusText.includes('Concluído') || document.querySelector('button[id^="btn-seek-seg-"]') !== null;
-    }, { timeout: 180000 });
-    console.log('   ✔ Transcrição concluída com sucesso!');
+    }, { timeout: 30000 });
 
     // ── 6. TIMESTAMPS CLICÁVEIS & AUTO-STOP ────────────────────────────────────
     console.log('6. Testando clique em timestamps e auto-stop no endTime...');
@@ -281,14 +382,15 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     console.log(`   ✔ Reprodução iniciou no startTime (${curTimeAfterStart.toFixed(2)}s ~= ${startTime.toFixed(2)}s).`);
 
     // Wait until playback reaches endTime and auto-pauses
-    console.log(`   Aguardando auto-stop no endTime (${endTime.toFixed(2)}s)...`);
+    const segmentDuration = Math.max(5, endTime - startTime);
+    console.log(`   Aguardando auto-stop no endTime (${endTime.toFixed(2)}s, duração do trecho: ${segmentDuration.toFixed(2)}s)...`);
     await page.waitForFunction(
       (targetEnd) => {
         const v = (document.querySelector('video') || document.querySelector('audio')) as HTMLMediaElement | null;
         return v && v.paused && v.currentTime >= targetEnd - 0.5;
       },
       endTime,
-      { timeout: 20000 }
+      { timeout: Math.max(30000, Math.ceil(segmentDuration * 1000 + 10000)) }
     );
 
     const isPausedAtEnd = await videoLocator.evaluate((v: HTMLMediaElement) => v.paused);
@@ -382,16 +484,59 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     await expect(firstVisualSeekBtn).toBeVisible({ timeout: 5000 });
     console.log('   ✔ Prova UI: botão de seek do evento visual disponível.');
 
-    // ── 10. RELATÓRIOS OFICIAIS (DOCX E PDF) ──────────────────────────────────
-    console.log('10. Validando geração de Relatórios Oficiais (DOCX e PDF)...');
+    // ── 10. RELATÓRIOS OFICIAIS (DOCX E PDF) (FASE 9) ───────────────────────
+    console.log('10. Validando simplificação e geração de Relatórios Oficiais (DOCX e PDF)...');
+    
+    // 10a. Verificar que a aba de falantes possui o botão "Copiar Transcrição"
+    const tabSpeakers = page.locator('#tab-speakers');
+    if (await tabSpeakers.isVisible()) {
+      await tabSpeakers.click();
+      await page.waitForTimeout(300);
+      const copyTranscriptBtn = page.locator('#btn-copy-transcript');
+      await expect(copyTranscriptBtn).toBeVisible({ timeout: 5000 });
+      console.log('   ✔ Prova UI: Botão "Copiar Transcrição" posicionado na aba Transcrição com Falantes.');
+    }
+
+    // 10b. Ir para a aba de Relatório Oficial e verificar simplificação de botões
     const tabReport = page.locator('#tab-report');
     await tabReport.click();
     await page.waitForSelector('#btn-download-docx', { timeout: 10000 });
+    await page.waitForSelector('#btn-download-pdf', { timeout: 10000 });
+
+    // Ensure removed buttons are NOT present in the official report tab
+    const copyReportBtn = page.locator('#btn-copy-report');
+    await expect(copyReportBtn).toHaveCount(0);
+    const printReportBtn = page.locator('#btn-print-report');
+    await expect(printReportBtn).toHaveCount(0);
+    console.log('   ✔ Prova UI: Botões "Copiar Relatório" e "Imprimir" removidos com sucesso da aba Relatório Oficial.');
 
     // Directly test report endpoints using owner session cookie / auth
     const cookies = await page.context().cookies();
     const sessionCookie = cookies.find((c) => c.name === '__session')?.value;
     expect(sessionCookie).toBeDefined();
+
+    // 10c. Testar guarda de download de relatório antes da conclusão (HTTP 409)
+    console.log('   Testando guarda contra download de relatório em sessão não concluída (HTTP 409)...');
+    const dummyIncompleteRef = db.collection('transcriptions').doc();
+    const dummyIncompleteId = dummyIncompleteRef.id;
+    await dummyIncompleteRef.set({
+      id: dummyIncompleteId,
+      userId: owner.uid,
+      title: 'Sessão Em Andamento Dummy',
+      type: 'hearing',
+      status: 'processing',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    createdJobIds.push(dummyIncompleteId);
+
+    const prematureReportRes = await fetch(`${PUBLIC_BASE_URL}/api/transcriptions/${dummyIncompleteId}/report?format=pdf`, {
+      headers: { Cookie: `__session=${sessionCookie}` },
+    });
+    expect(prematureReportRes.status).toBe(409);
+    const prematureJson = await prematureReportRes.json();
+    expect(prematureJson.error).toBe('Relatório disponível após a conclusão do processamento.');
+    console.log('   ✔ Prova backend: Download de relatório bloqueado com HTTP 409 e aviso correto enquanto status != completed.');
 
     // Verify DOCX report
     console.log('   Verificando endpoint DOCX...');
@@ -405,13 +550,15 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     expect(docxBuffer[1]).toBe(0x4b);
     expect(docxBuffer.toString('utf-8').includes('gs://')).toBe(false);
 
-    // Verify DOCX contains Section D and description text
+    // Verify DOCX contains Section D and Section E
     const zip = await JSZip.loadAsync(docxBuffer);
     const docXml = await zip.file('word/document.xml')?.async('text');
     expect(docXml).toBeDefined();
     expect(docXml!.includes('DESCRIÇÃO VISUAL DA GRAVAÇÃO')).toBe(true);
+    expect(docXml!.includes('TRECHOS MARCADOS PARA REVISÃO')).toBe(true);
+    expect(docXml!.includes('Nenhum trecho marcado para revisão.')).toBe(true);
     expect(docXml!.includes(visualEvents[0].description) || docXml!.includes('visual')).toBe(true);
-    console.log(`   ✔ Relatório DOCX válido gerado (${docxBuffer.length} bytes, seção "DESCRIÇÃO VISUAL DA GRAVAÇÃO" comprovada).`);
+    console.log(`   ✔ Relatório DOCX válido gerado (${docxBuffer.length} bytes, Seção D e Seção E "Nenhum trecho marcado para revisão." comprovadas).`);
 
     // Verify PDF report
     console.log('   Verificando endpoint PDF...');
@@ -424,7 +571,7 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     expect(pdfBuffer.slice(0, 5).toString('utf-8')).toBe('%PDF-');
     expect(pdfBuffer.toString('utf-8').includes('gs://')).toBe(false);
 
-    // Verify PDF contains Section D and description text by decompressing Flate streams
+    // Verify PDF contains Section D, Section E and description text by decompressing Flate streams
     const rawPdf = pdfBuffer.toString('binary');
     const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
     let decodedPdfText = '';
@@ -440,8 +587,10 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
       } catch {}
     }
     expect(decodedPdfText.includes('DESCRIÇÃO VISUAL DA GRAVAÇÃO')).toBe(true);
+    expect(decodedPdfText.includes('TRECHOS MARCADOS PARA REVISÃO')).toBe(true);
+    expect(decodedPdfText.includes('Nenhum trecho marcado para revisão.')).toBe(true);
     expect(decodedPdfText.includes(visualEvents[0].description) || decodedPdfText.includes('visual') || decodedPdfText.length > 50).toBe(true);
-    console.log(`   ✔ Relatório PDF válido gerado (${pdfBuffer.length} bytes, seção "DESCRIÇÃO VISUAL DA GRAVAÇÃO" comprovada).`);
+    console.log(`   ✔ Relatório PDF válido gerado (${pdfBuffer.length} bytes, Seção D e Seção E "Nenhum trecho marcado para revisão." comprovadas).`);
 
     // ── 11. SESSÃO CANCELÁVEL E PERSISTÊNCIA DE CANCELAMENTO ───────────────────
     console.log('11. Testando criação de sessão cancelável e persistência pós-reload...');

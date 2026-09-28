@@ -1307,8 +1307,8 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* REAL MEDIA PLAYER (Only when audio/video metadata exists and file is available) */}
-            {selectedJob.audioMetadata && (
+            {/* REAL MEDIA PLAYER (Only when audio/video metadata exists and upload is completed) */}
+            {selectedJob.audioMetadata && selectedJob.status !== 'uploading' && (
               <MediaPlayer
                 key={selectedJob.id}
                 jobId={selectedJob.id}

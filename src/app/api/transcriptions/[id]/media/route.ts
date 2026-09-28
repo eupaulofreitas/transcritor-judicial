@@ -72,6 +72,11 @@ async function authenticateMediaRequest(request: NextRequest): Promise<{ uid: st
   throw new Error('UNAUTHORIZED');
 }
 
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+  'Pragma': 'no-cache',
+};
+
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
     let authUser: { uid: string };
@@ -80,7 +85,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     } catch {
       return NextResponse.json(
         { error: 'Não autorizado: token ausente ou inválido.' },
-        { status: 401 }
+        { status: 401, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -91,7 +96,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (!job) {
       return NextResponse.json(
         { error: `Transcrição ${id} não encontrada.` },
-        { status: 404 }
+        { status: 404, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -99,14 +104,21 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (job.userId !== authUser.uid) {
       return NextResponse.json(
         { error: 'Acesso negado: você não tem permissão para reproduzir esta mídia.' },
-        { status: 403 }
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (job.status === 'uploading') {
+      return NextResponse.json(
+        { error: 'O upload do arquivo de mídia ainda está em andamento.' },
+        { status: 409, headers: NO_CACHE_HEADERS }
       );
     }
 
     if (!job.audioMetadata?.storageUri) {
       return NextResponse.json(
         { error: 'Nenhuma mídia associada a esta sessão.' },
-        { status: 404 }
+        { status: 404, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -118,7 +130,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (!exists) {
       return NextResponse.json(
         { error: 'Arquivo de mídia não encontrado no armazenamento.' },
-        { status: 404 }
+        { status: 404, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -201,7 +213,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     console.error('Erro ao transmitir mídia de transcrição:', err);
     return NextResponse.json(
       { error: 'Erro interno ao carregar fluxo de mídia.' },
-      { status: 500 }
+      { status: 500, headers: NO_CACHE_HEADERS }
     );
   }
 }
