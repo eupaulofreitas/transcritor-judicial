@@ -170,6 +170,11 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     await page.waitForSelector('#btn-new-transcription', { timeout: 30000 });
     console.log('   ✔ Login realizado com sucesso no dashboard.');
 
+    // Validate canonical document.title in Portuguese
+    const pageTitle = await page.title();
+    expect(pageTitle).toBe('Transcritor Judicial | Transcrição e Diarização Jurídica');
+    console.log(`   ✔ document.title confirmado: "${pageTitle}"`);
+
     // ── 2. UPLOAD MP4 SINTÉTICO COM VÍDEO E ÁUDIO REPRESENTATIVO ─────────────
     console.log('2. Preparando upload de MP4 sintético representativo (>= 30MB, 5m20s)...');
     const mp4Path = ensureSyntheticVideoFixture();
@@ -401,6 +406,49 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
     expect(curTimeAtEnd).toBeGreaterThanOrEqual(endTime - 1.0);
     expect(curTimeAtEnd).toBeLessThanOrEqual(endTime + 1.5);
     console.log('✔ Auto-stop confirmado no endTime.');
+
+    // ── 6b. VALIDAÇÃO DO PAINEL DE FALANTES E CONTROLES (SEM SELEÇÃO DE TEXTO) ─
+    console.log('6b. Validando visibilidade e estilos computados do painel de falantes...');
+    const speakersPanel = page.locator('#speakers-top-panel');
+    await expect(speakersPanel).toBeVisible({ timeout: 10000 });
+
+    // Validate FALANTES: label
+    const labelHeading = page.locator('#label-speakers-heading');
+    await expect(labelHeading).toBeVisible();
+    const labelColor = await labelHeading.evaluate((el) => window.getComputedStyle(el).color);
+    // #667673 -> rgb(102, 118, 115)
+    expect(labelColor).toContain('102, 118, 115');
+    console.log(`   ✔ Label "FALANTES:" perfeitamente visível (computed color: ${labelColor}).`);
+
+    // Validate speaker badges
+    const speakerBadges = page.locator('.speaker-badge');
+    const badgeCount = await speakerBadges.count();
+    expect(badgeCount).toBeGreaterThan(0);
+    const firstBadgeBg = await speakerBadges.first().evaluate((el) => window.getComputedStyle(el).backgroundColor);
+    // #eff5f3 -> rgb(239, 245, 243)
+    expect(firstBadgeBg).toContain('239, 245, 243');
+    console.log(`   ✔ Badge de falante com fundo suave Nexo (${firstBadgeBg}).`);
+
+    // Validate "Copiar Transcrição" button
+    const copyBtn = page.locator('#btn-copy-transcript-tab');
+    await expect(copyBtn).toBeVisible();
+    const copyBtnColor = await copyBtn.evaluate((el) => window.getComputedStyle(el).color);
+    // #1B514D -> rgb(27, 81, 77)
+    expect(copyBtnColor).toContain('27, 81, 77');
+    console.log(`   ✔ Botão "Copiar Transcrição" com texto primary Nexo (${copyBtnColor}).`);
+
+    // Validate "Gerenciar Falantes" button
+    const manageBtn = page.locator('#btn-open-speaker-modal');
+    await expect(manageBtn).toBeVisible();
+    const manageBtnBg = await manageBtn.evaluate((el) => window.getComputedStyle(el).backgroundColor);
+    const manageBtnColor = await manageBtn.evaluate((el) => window.getComputedStyle(el).color);
+    expect(manageBtnBg).toContain('239, 245, 243');
+    expect(manageBtnColor).toContain('27, 81, 77');
+    console.log(`   ✔ Botão "Gerenciar Falantes" com fundo suave (${manageBtnBg}) e texto primary (${manageBtnColor}).`);
+
+    // Capture visual screenshot of "Transcrição com Falantes"
+    await page.screenshot({ path: 'test-results/transcricao_com_falantes_tab.png' });
+    console.log('   ✔ Screenshot capturado da aba Transcrição com Falantes: test-results/transcricao_com_falantes_tab.png');
 
     // ── 7. IDENTIFICAÇÃO INLINE DE FALANTES COM PROPAGAÇÃO ─────────────────────
     console.log('7. Testando identificação inline de falantes com propagação...');

@@ -307,8 +307,8 @@ export default function DashboardPage() {
           alignItems: 'center',
           justifyContent: 'center',
           gap: '16px',
-          background: 'radial-gradient(ellipse at top, #111827 0%, #030712 100%)',
-          color: '#94a3b8',
+          background: 'var(--color-bg)',
+          color: 'var(--color-text-muted)',
         }}
       >
         <div
@@ -316,8 +316,8 @@ export default function DashboardPage() {
             width: '40px',
             height: '40px',
             borderRadius: '50%',
-            border: '3px solid rgba(99, 102, 241, 0.2)',
-            borderTopColor: '#6366f1',
+            border: '3px solid rgba(27, 81, 77, 0.2)',
+            borderTopColor: 'var(--color-primary)',
             animation: 'spin 1s linear infinite',
           }}
         />
@@ -985,7 +985,7 @@ export default function DashboardPage() {
                 style={{
                   padding: '24px',
                   textAlign: 'center',
-                  color: 'var(--text-muted)',
+                  color: 'var(--color-sidebar-muted)',
                   fontSize: '0.85rem',
                 }}
               >
@@ -996,7 +996,7 @@ export default function DashboardPage() {
                 style={{
                   padding: '32px 16px',
                   textAlign: 'center',
-                  color: 'var(--text-muted)',
+                  color: 'var(--color-sidebar-muted)',
                   fontSize: '0.85rem',
                 }}
               >
@@ -1498,20 +1498,32 @@ export default function DashboardPage() {
                 {/* Speaker roster summary with quick button */}
                 {selectedJob.result?.speakers && selectedJob.result.speakers.length > 0 && (
                   <div
+                    id="speakers-top-panel"
+                    className="speakers-panel"
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       flexWrap: 'wrap',
                       gap: '10px',
-                      background: 'rgba(255, 255, 255, 0.02)',
+                      background: 'var(--color-surface)',
                       padding: '12px 16px',
                       borderRadius: '10px',
-                      border: '1px solid var(--border-subtle)',
+                      border: '1px solid var(--color-border)',
+                      boxShadow: 'var(--shadow-card)',
+                      color: 'var(--color-text)',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                      <span
+                        id="label-speakers-heading"
+                        style={{
+                          fontSize: '0.74rem',
+                          color: 'var(--color-text-muted)',
+                          fontWeight: 600,
+                          letterSpacing: '0.04em',
+                        }}
+                      >
                         FALANTES:
                       </span>
                       {selectedJob.result.speakers.map((s) => {
@@ -1521,35 +1533,46 @@ export default function DashboardPage() {
                         return (
                           <div
                             key={s.speakerId}
+                            className={`speaker-badge ${s.manuallyConfirmed ? 'speaker-badge-confirmed' : ''}`}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '6px',
-                              background: s.manuallyConfirmed
-                                ? 'rgba(16, 185, 129, 0.12)'
-                                : 'rgba(99, 102, 241, 0.1)',
+                              background: 'var(--color-primary-light)',
                               border: s.manuallyConfirmed
-                                ? '1px solid rgba(16, 185, 129, 0.3)'
-                                : '1px solid rgba(99, 102, 241, 0.25)',
+                                ? '1px solid var(--color-accent)'
+                                : '1px solid rgba(27, 81, 77, 0.25)',
                               padding: '3px 8px',
                               borderRadius: '6px',
                               fontSize: '0.76rem',
                             }}
                           >
-                            <span style={{ color: '#818cf8', fontWeight: 600 }}>
+                            <span
+                              className="speaker-badge-id"
+                              style={{ color: 'var(--color-primary)', fontWeight: 600 }}
+                            >
                               {s.technicalLabel || s.speakerId}
                             </span>
                             {hasRealName ? (
-                              <span style={{ color: '#f8fafc', fontWeight: 500 }}>
+                              <span
+                                className="speaker-badge-name"
+                                style={{ color: 'var(--color-text)', fontWeight: 600 }}
+                              >
                                 {s.displayName}
                               </span>
                             ) : (
-                              <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.72rem' }}>
+                              <span
+                                className="speaker-badge-unidentified"
+                                style={{ color: 'var(--color-text-muted)', fontStyle: 'italic', fontSize: '0.72rem' }}
+                              >
                                 Não identificado
                               </span>
                             )}
                             {s.role && (
-                              <span style={{ color: '#cbd5e1', fontSize: '0.7rem' }}>
+                              <span
+                                className="speaker-badge-role"
+                                style={{ color: 'var(--color-text-muted)', fontSize: '0.7rem' }}
+                              >
                                 ({s.role})
                               </span>
                             )}
@@ -1563,43 +1586,47 @@ export default function DashboardPage() {
                         id="btn-copy-transcript-tab"
                         onClick={handleCopyTranscript}
                         title="Copiar transcrição com falantes e timestamps cronológicos"
+                        className="btn-ghost-copy"
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           gap: '6px',
                           padding: '6px 12px',
-                          background: copied ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-                          border: copied ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(255, 255, 255, 0.12)',
+                          background: copied ? 'var(--color-primary-light)' : 'transparent',
+                          border: copied ? '1px solid var(--color-accent)' : '1px solid var(--color-border)',
                           borderRadius: '6px',
-                          color: copied ? '#4ade80' : '#f8fafc',
+                          color: 'var(--color-primary)',
                           fontSize: '0.74rem',
                           fontWeight: 600,
                           cursor: 'pointer',
+                          transition: 'all 0.15s ease',
                         }}
                       >
-                        {copied ? <Check size={13} /> : <Copy size={13} />}
-                        <span>{copied ? 'Copiado!' : 'Copiar Transcrição'}</span>
+                        {copied ? <Check size={13} color="var(--color-primary)" /> : <Copy size={13} color="var(--color-primary)" />}
+                        <span style={{ color: 'var(--color-primary)' }}>{copied ? 'Copiado!' : 'Copiar Transcrição'}</span>
                       </button>
 
                       <button
                         id="btn-open-speaker-modal"
                         onClick={() => setIsSpeakerModalOpen(true)}
+                        className="btn-manage-speakers"
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           gap: '6px',
                           padding: '6px 12px',
-                          background: 'rgba(99, 102, 241, 0.15)',
-                          border: '1px solid rgba(99, 102, 241, 0.3)',
+                          background: 'var(--color-primary-light)',
+                          border: '1px solid var(--color-border)',
                           borderRadius: '6px',
-                          color: '#c7d2fe',
+                          color: 'var(--color-primary)',
                           fontSize: '0.74rem',
                           fontWeight: 600,
                           cursor: 'pointer',
+                          transition: 'all 0.15s ease',
                         }}
                       >
-                        <UserCheck size={13} />
-                        Gerenciar Falantes
+                        <UserCheck size={13} color="var(--color-primary)" />
+                        <span style={{ color: 'var(--color-primary)' }}>Gerenciar Falantes</span>
                       </button>
                     </div>
                   </div>
@@ -2192,7 +2219,7 @@ export default function DashboardPage() {
         ) : (
           <div
             className="glass-panel"
-            style={{ padding: '60px', textAlign: 'center', color: 'var(--text-muted)' }}
+            style={{ padding: '60px', textAlign: 'center', color: 'var(--color-text-muted)' }}
           >
             Selecione uma sessão à esquerda para inspecionar os detalhes.
           </div>

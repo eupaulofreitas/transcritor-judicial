@@ -3,7 +3,7 @@ import { z } from 'zod';
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.string().default('3000'),
-  NEXT_PUBLIC_APP_NAME: z.string().default('Legal Transcriber Google'),
+  NEXT_PUBLIC_APP_NAME: z.string().default('Transcritor Judicial'),
 
   // Firebase Web Client (Public, non-secrets)
   NEXT_PUBLIC_FIREBASE_API_KEY: z.string().optional(),

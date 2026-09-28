@@ -16,9 +16,16 @@ const geistMono = Geist_Mono({
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Legal Transcriber Google | Transcrição e Diarização Jurídica',
+  applicationName: 'Transcritor Judicial',
+  title: 'Transcritor Judicial | Transcrição e Diarização Jurídica',
   description:
-    'Plataforma inteligente para ingestão, transcrição fonética, diarização de oradores e análise de gravações para advogados e operadores do direito.',
+    'Transcrição de audiências e depoimentos com identificação de falantes e isolamento por usuário.',
+  openGraph: {
+    title: 'Transcritor Judicial | Transcrição e Diarização Jurídica',
+    description:
+      'Transcrição de audiências e depoimentos com identificação de falantes e isolamento por usuário.',
+    siteName: 'Transcritor Judicial',
+  },
 };
 
 export default function RootLayout({
