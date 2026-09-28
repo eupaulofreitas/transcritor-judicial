@@ -60,6 +60,15 @@ export interface CanonicalReviewItem {
   confidence?: number;
 }
 
+export interface CanonicalVisualEvent {
+  startTimeSeconds: number;
+  endTimeSeconds: number;
+  timeRangeFormatted: string;
+  description: string;
+  visibleText?: string;
+  needsReview: boolean;
+}
+
 export interface TranscriptionReportData {
   title: string;
   subtitle: string;
@@ -82,15 +91,14 @@ export interface TranscriptionReportData {
   };
   participants: CanonicalParticipant[];
   segments: CanonicalSegment[];
+  visualEvents?: CanonicalVisualEvent[];
   reviewItems: CanonicalReviewItem[];
   mandatoryNotice: string;
   technicalMetadata: {
     id: string;
-    userId: string;
     fileSizeBytes: number;
     fileSizeFormatted: string;
     mimeType: string;
-    storageUri: string;
     sampleRateHertz?: number;
     channels?: number;
   };
@@ -187,6 +195,16 @@ export function buildTranscriptionReportData(job: TranscriptionJobProps): Transc
       confidence: s.confidence,
     }));
 
+  // Visual Events: Section D of report
+  const visualEvents: CanonicalVisualEvent[] = (job.result?.visualEvents || []).map((ve) => ({
+    startTimeSeconds: ve.startTimeSeconds,
+    endTimeSeconds: ve.endTimeSeconds,
+    timeRangeFormatted: `${formatTimestampFull(ve.startTimeSeconds)} – ${formatTimestampFull(ve.endTimeSeconds)}`,
+    description: ve.description,
+    visibleText: ve.visibleText,
+    needsReview: Boolean(ve.needsReview),
+  }));
+
   const fileBytes = job.audioMetadata?.fileSizeBytes ?? 0;
 
   return {
@@ -211,15 +229,14 @@ export function buildTranscriptionReportData(job: TranscriptionJobProps): Transc
     },
     participants,
     segments,
+    visualEvents,
     reviewItems,
     mandatoryNotice: LEGAL_DISCLAIMER_NOTICE,
     technicalMetadata: {
       id: job.id,
-      userId: job.userId,
       fileSizeBytes: fileBytes,
       fileSizeFormatted: formatBytes(fileBytes),
       mimeType: job.audioMetadata?.mimeType || 'audio/mpeg',
-      storageUri: job.audioMetadata?.storageUri || 'N/A',
       sampleRateHertz: job.audioMetadata?.sampleRateHertz,
       channels: job.audioMetadata?.channels,
     },
@@ -237,7 +254,7 @@ export function formatTranscriptOnlyPlainText(data: TranscriptionReportData): st
 }
 
 /**
- * Produces full canonical plain text report (Sections A through F).
+ * Produces full canonical plain text report (Sections A through G).
  */
 export function formatReportPlainText(data: TranscriptionReportData): string {
   const parts: string[] = [];
@@ -247,7 +264,7 @@ export function formatReportPlainText(data: TranscriptionReportData): string {
   parts.push(data.subtitle);
   parts.push('==================================================\n');
 
-  parts.push('A. DADOS DA SESSÃO');
+  parts.push('A. DADOS DO ATO');
   parts.push('--------------------------------------------------');
   parts.push(`Título: ${data.session.title}`);
   parts.push(`Tipo: ${data.session.typeLabel}`);
@@ -269,7 +286,7 @@ export function formatReportPlainText(data: TranscriptionReportData): string {
   }
   parts.push(`Status: ${data.session.statusLabel}\n`);
 
-  parts.push('B. PARTICIPANTES IDENTIFICADOS');
+  parts.push('B. PARTICIPANTES');
   parts.push('--------------------------------------------------');
   if (data.participants.length > 0) {
     for (const p of data.participants) {
@@ -295,8 +312,21 @@ export function formatReportPlainText(data: TranscriptionReportData): string {
     parts.push('Nenhuma fala transcrita disponível.\n');
   }
 
+  parts.push('D. DESCRIÇÃO VISUAL DA GRAVAÇÃO');
+  parts.push('--------------------------------------------------');
+  if (data.visualEvents && data.visualEvents.length > 0) {
+    for (const ve of data.visualEvents) {
+      const reviewBadge = ve.needsReview ? ' [Requer Revisão]' : '';
+      const textLine = ve.visibleText ? `\n  Texto na tela: "${ve.visibleText}"` : '';
+      parts.push(`[${ve.timeRangeFormatted}] ${ve.description}${reviewBadge}${textLine}`);
+    }
+  } else {
+    parts.push('Nenhuma descrição visual registrada ou solicitada para esta gravação.');
+  }
+  parts.push('');
+
   if (data.reviewItems.length > 0) {
-    parts.push('D. TRECHOS PARA REVISÃO');
+    parts.push('E. TRECHOS PARA REVISÃO');
     parts.push('--------------------------------------------------');
     for (const r of data.reviewItems) {
       parts.push(`[${r.timeRangeFormatted}] ${r.speakerName}: "${r.text}"`);
@@ -304,12 +334,12 @@ export function formatReportPlainText(data: TranscriptionReportData): string {
     parts.push('');
   }
 
-  parts.push('E. OBSERVAÇÃO');
+  parts.push('F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA');
   parts.push('--------------------------------------------------');
   parts.push(data.mandatoryNotice);
   parts.push('');
 
-  parts.push('F. METADADOS TÉCNICOS');
+  parts.push('G. METADADOS TÉCNICOS');
   parts.push('--------------------------------------------------');
   parts.push(`ID da Sessão: ${data.technicalMetadata.id}`);
   parts.push(`Tamanho do Arquivo: ${data.technicalMetadata.fileSizeFormatted}`);

@@ -7,11 +7,9 @@ import {
   MediaPreparationPort,
   PreparedMedia,
 } from '@/application/ports/media-preparation.port';
-import {
-  MediaChunkingPort,
-  MediaChunkSet,
-} from '@/application/ports/media-chunking.port';
+import { MediaChunkingPort, MediaChunkSet } from '@/application/ports/media-chunking.port';
 import { SpeechToTextPort } from '@/application/ports/speech-to-text.port';
+import { VisualDescriptionPort } from '@/application/ports/visual-description.port';
 import {
   mergeTranscriptionChunks,
   ChunkTranscriptionItem,
@@ -60,7 +58,8 @@ export class ProcessTranscriptionTaskUseCase {
     private readonly mediaChunking: MediaChunkingPort,
     private readonly speechToText: SpeechToTextPort,
     private readonly config?: ProcessTranscriptionTaskConfig,
-    private readonly leasePort?: TranscriptionLeasePort
+    private readonly leasePort?: TranscriptionLeasePort,
+    private readonly visualDescriptionPort?: VisualDescriptionPort
   ) {}
 
   public async execute(
@@ -532,6 +531,39 @@ export class ProcessTranscriptionTaskUseCase {
         finalResult = chunkTranscriptionItems[0].result;
       } else {
         finalResult = mergeTranscriptionChunks(chunkTranscriptionItems);
+      }
+
+      // Visual Description step (optional for videos when requested)
+      if (job.includeVisualDescription && this.visualDescriptionPort && downloadedMedia) {
+        const isVideo = Boolean(
+          job.audioMetadata?.mimeType?.toLowerCase().includes('video') ||
+          downloadedMedia.filePath.match(/\.(mp4|mov|mkv|avi|webm)$/i)
+        );
+
+        if (isVideo) {
+          try {
+            logStructured({
+              severity: 'INFO',
+              message: 'Iniciando descrição visual com Gemini multimodal',
+              transcriptionId: job.id,
+            });
+            const visualEvents = await this.visualDescriptionPort.describeVideo({
+              localFilePath: downloadedMedia.filePath,
+              mimeType: job.audioMetadata?.mimeType || 'video/mp4',
+            });
+            finalResult.visualEvents = visualEvents;
+            finalResult.visualGeneratedAt = new Date();
+            job.visualDescriptionStatus = 'completed';
+          } catch (visErr) {
+            logStructured({
+              severity: 'WARNING',
+              message: 'Falha não-bloqueante na descrição visual da gravação',
+              transcriptionId: job.id,
+              error: visErr instanceof Error ? { message: visErr.message, stack: visErr.stack } : { message: String(visErr) },
+            });
+            job.visualDescriptionStatus = 'failed';
+          }
+        }
       }
 
       // 11. Persist final result and transition status to completed

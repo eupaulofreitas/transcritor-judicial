@@ -180,6 +180,52 @@ describe('Canonical Report Model & Export Generators', () => {
     expect(magic).toBe('%PDF-');
   });
 
+  it('6. buildTranscriptionReportData maps visualEvents and never exposes gs://, bucket or internal paths', async () => {
+    const jobWithVisual: TranscriptionJobProps = {
+      ...sampleJob,
+      result: {
+        ...sampleJob.result!,
+        visualEvents: [
+          {
+            startTimeSeconds: 12.0,
+            endTimeSeconds: 15.5,
+            description: 'Participante levanta documento para a câmera',
+            visibleText: 'CONTRATO DE LOCAÇÃO Nº 452',
+            needsReview: false,
+          },
+          {
+            startTimeSeconds: 30.0,
+            endTimeSeconds: 35.0,
+            description: 'Pessoa entra na sala ao fundo',
+            needsReview: true,
+          },
+        ],
+      },
+    };
+
+    const data = buildTranscriptionReportData(jobWithVisual);
+    expect(data.visualEvents).toBeDefined();
+    expect(data.visualEvents).toHaveLength(2);
+    expect(data.visualEvents![0].description).toBe('Participante levanta documento para a câmera');
+    expect(data.visualEvents![0].visibleText).toBe('CONTRATO DE LOCAÇÃO Nº 452');
+    expect(data.visualEvents![0].timeRangeFormatted).toBe('00:00:12 – 00:00:15');
+    expect(data.visualEvents![1].needsReview).toBe(true);
+
+    // Verify neither data object JSON nor plain text contains gs://
+    const serialized = JSON.stringify(data);
+    expect(serialized).not.toContain('gs://');
+    expect(serialized).not.toContain('transcritor-adv-paulo-audio');
+    expect(serialized).not.toContain('user-lawyer-01');
+
+    // Generate DOCX and PDF with visualEvents
+    const docxBuf = await generateDocxReport(data);
+    expect(docxBuf[0]).toBe(0x50); // PK magic
+    expect(docxBuf[1]).toBe(0x4b);
+
+    const pdfBuf = await generatePdfReport(data);
+    expect(pdfBuf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+  });
+
   describe('Representative Segment Selector for Speaker Preview', () => {
     it('ranks segments prioritizing clean, sufficiently long, and chronological segments', () => {
       const segs = [

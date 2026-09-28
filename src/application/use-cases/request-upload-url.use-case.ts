@@ -104,6 +104,8 @@ export class RequestUploadUrlUseCase {
       diarizationConfig: validData.diarizationConfig,
       result: null,
       errorMessage: null,
+      includeVisualDescription: Boolean(validData.includeVisualDescription),
+      visualDescriptionStatus: validData.includeVisualDescription ? 'idle' : null,
       createdAt: now,
       updatedAt: now,
     });

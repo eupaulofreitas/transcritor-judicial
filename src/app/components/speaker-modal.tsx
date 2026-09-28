@@ -113,7 +113,7 @@ export function SpeakerModal({
   const [isPlayingSnippet, setIsPlayingSnippet] = useState(false);
 
   const isVideo = audioMetadata?.mimeType?.toLowerCase().includes('video');
-  const mediaSrc = jobId ? `/api/transcriptions/${jobId}/media` : '';
+  const mediaSrc = (jobId && token) ? `/api/transcriptions/${jobId}/media` : '';
 
   // Pre-calculate ranked segments for each speaker
   const rankedSegmentsBySpeaker = useMemo(() => {
@@ -343,6 +343,7 @@ export function SpeakerModal({
             </div>
           </div>
           <button
+            id="btn-close-speakers-modal"
             onClick={onClose}
             style={{
               background: 'transparent',
@@ -560,6 +561,7 @@ export function SpeakerModal({
                       {spkSegments.length > 0 ? (
                         <>
                           <button
+                            id={`btn-play-snippet-${item.speakerId}`}
                             type="button"
                             onClick={() => handleSelectSpeakerSnippet(item.speakerId)}
                             style={{
@@ -594,6 +596,7 @@ export function SpeakerModal({
 
                           {hasMultipleSegments && (
                             <button
+                              id={`btn-next-snippet-${item.speakerId}`}
                               type="button"
                               onClick={(e) => handleNextSnippet(item.speakerId, e)}
                               title="Ouvir outro trecho deste falante"
@@ -629,6 +632,7 @@ export function SpeakerModal({
                         Nome Completo / Identificação
                       </label>
                       <input
+                        id={`input-speaker-name-${item.speakerId}`}
                         type="text"
                         placeholder="Ex.: Dr. João da Silva"
                         value={item.displayName}
@@ -651,6 +655,7 @@ export function SpeakerModal({
                         Função no Processo
                       </label>
                       <select
+                        id={`select-speaker-role-${item.speakerId}`}
                         value={STANDARD_ROLES.includes(item.role) ? item.role : item.role ? 'Outro' : ''}
                         onChange={(e) => handleChange(idx, 'role', e.target.value)}
                         style={{
@@ -679,6 +684,7 @@ export function SpeakerModal({
                       Observações / Anotações
                     </label>
                     <input
+                      id={`input-speaker-notes-${item.speakerId}`}
                       type="text"
                       placeholder="Ex.: OAB/SP 123.456, Réu, Representante do Autor..."
                       value={item.notes}
@@ -713,6 +719,7 @@ export function SpeakerModal({
             }}
           >
             <button
+              id="btn-cancel-speakers-modal"
               type="button"
               onClick={onClose}
               style={{
@@ -728,6 +735,7 @@ export function SpeakerModal({
               Cancelar
             </button>
             <button
+              id="btn-save-speakers"
               type="submit"
               disabled={isSaving}
               style={{

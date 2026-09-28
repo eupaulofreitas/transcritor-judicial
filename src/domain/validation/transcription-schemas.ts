@@ -89,6 +89,7 @@ export const RequestUploadUrlSchema = z.object({
     minSpeakers: 1,
     maxSpeakers: 6,
   }),
+  includeVisualDescription: z.boolean().optional().default(false),
 });
 
 export const ConfirmUploadSchema = z.object({

@@ -12,7 +12,6 @@ const PROD_URL = 'https://transcritor-adv-paulo.web.app';
 const CR_URL = 'https://transcritor-frontend-1053580234978.southamerica-east1.run.app';
 const API_KEY = 'AIzaSyDByjYFwc-qDpUcJq65cym6j-ZcZA8cxQo';
 const REAL_SESSION_ID = 'd053daa6-73e6-47e5-b92f-35561da72553';
-const REAL_USER_ID = 'GyRWUpacqnRu86Cf4yzDe5uKh5k1';
 // Generate random test password using crypto - never hardcoded
 const randomPassword = `T_${crypto.randomBytes(8).toString('hex')}@`;
 const E2E_EMAIL = `e2e_api_${crypto.randomBytes(4).toString('hex')}@transcritor.local`;

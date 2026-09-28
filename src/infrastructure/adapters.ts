@@ -20,6 +20,8 @@ import { InMemoryTranscriptionExecutionAdapter } from '@/infrastructure/executio
 import { TranscriptionLeasePort } from '@/application/ports/transcription-lease.port';
 import { FirestoreTranscriptionLeaseAdapter } from '@/infrastructure/lease/firestore-transcription-lease.adapter';
 import { InMemoryTranscriptionLeaseAdapter } from '@/infrastructure/lease/in-memory-transcription-lease.adapter';
+import { VisualDescriptionPort } from '@/application/ports/visual-description.port';
+import { GeminiVisualDescriptionAdapter } from '@/infrastructure/ai/gemini-visual-description.adapter';
 
 let transcriptionRepository: TranscriptionRepositoryPort | null = null;
 let audioStorage: AudioStoragePort | null = null;
@@ -29,6 +31,11 @@ let mediaChunking: MediaChunkingPort | null = null;
 let speechToText: SpeechToTextPort | null = null;
 let transcriptionExecution: TranscriptionExecutionPort | null = null;
 let transcriptionLease: TranscriptionLeasePort | null = null;
+let visualDescription: VisualDescriptionPort | null = null;
+
+export const defaultInMemoryVisualDescription: VisualDescriptionPort = {
+  describeVideo: async () => [],
+};
 
 export const defaultInMemoryAudioStorage = new InMemoryAudioStorageAdapter();
 export const defaultInMemoryExecution = new InMemoryTranscriptionExecutionAdapter();
@@ -221,4 +228,27 @@ export function setTranscriptionLeaseForTesting(
   adapter: TranscriptionLeasePort | null
 ): void {
   transcriptionLease = adapter;
+}
+
+export function getVisualDescription(): VisualDescriptionPort {
+  if (visualDescription) {
+    return visualDescription;
+  }
+
+  const hasApiKey = Boolean(process.env.GEMINI_API_KEY);
+  if (hasApiKey || process.env.NODE_ENV === 'production' || process.env.USE_REAL_GCP === 'true') {
+    try {
+      visualDescription = new GeminiVisualDescriptionAdapter();
+      return visualDescription;
+    } catch (err) {
+      console.warn('Falha ao instanciar GeminiVisualDescriptionAdapter, usando fallback:', err);
+    }
+  }
+
+  visualDescription = defaultInMemoryVisualDescription;
+  return visualDescription;
+}
+
+export function setVisualDescriptionForTesting(adapter: VisualDescriptionPort | null): void {
+  visualDescription = adapter;
 }

@@ -74,10 +74,12 @@ describe('DeleteTranscriptionJobUseCase', () => {
     await repository.save(job);
 
     const result = await useCase.execute('user-1', 'job-active-1');
-    expect(result.status).toBe('cancellation_requested');
+    expect(result.status).toBe('cancelled');
     const fresh = await repository.findById('job-active-1');
+    expect(fresh?.status).toBe('cancelled');
     expect(fresh?.cancellationRequested).toBe(true);
     expect(fresh?.deletionRequested).toBe(true);
+    expect(fresh?.cancelledAt).toBeInstanceOf(Date);
   });
 
   it('bloqueia exclusão de sessão pertencente a outro usuário (multi-tenant)', async () => {

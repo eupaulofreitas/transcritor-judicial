@@ -67,11 +67,10 @@ export class DeleteTranscriptionJobUseCase {
     job.requestCancellation(true);
     await this.repository.save(job);
 
-    const isCancelled = (job.status as string) === 'cancelled';
     return {
       transcriptionId,
-      status: isCancelled ? 'cancelled' : 'cancellation_requested',
-      message: 'Cancelamento seguro solicitado. A sessão será encerrada e limpa.',
+      status: 'cancelled',
+      message: 'Cancelamento seguro solicitado. Sessão cancelada com sucesso.',
     };
   }
 }

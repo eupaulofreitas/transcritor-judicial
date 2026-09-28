@@ -76,7 +76,7 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
       spacing: { before: 200, after: 120 },
       children: [
         new TextRun({
-          text: 'A. DADOS DA SESSÃO',
+          text: 'A. DADOS DO ATO',
           font: 'Arial',
           size: 24, // 12pt
           bold: true,
@@ -175,7 +175,7 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
       spacing: { before: 300, after: 120 },
       children: [
         new TextRun({
-          text: 'B. PARTICIPANTES IDENTIFICADOS',
+          text: 'B. PARTICIPANTES',
           font: 'Arial',
           size: 24, // 12pt
           bold: true,
@@ -372,7 +372,90 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
     );
   }
 
-  // Section D: Trechos para Revisão
+  // Section D: Descrição Visual da Gravação
+  children.push(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      spacing: { before: 300, after: 120 },
+      children: [
+        new TextRun({
+          text: 'D. DESCRIÇÃO VISUAL DA GRAVAÇÃO',
+          font: 'Arial',
+          size: 24,
+          bold: true,
+          color: '1E293B',
+        }),
+      ],
+    })
+  );
+
+  if (data.visualEvents && data.visualEvents.length > 0) {
+    for (const ve of data.visualEvents) {
+      const pChildren: TextRun[] = [
+        new TextRun({
+          text: `[${ve.timeRangeFormatted}] `,
+          font: 'Courier New',
+          size: 19,
+          bold: true,
+          color: '4F46E5',
+        }),
+        new TextRun({
+          text: ve.description,
+          font: 'Arial',
+          size: 21,
+          color: '1E293B',
+        }),
+      ];
+
+      if (ve.needsReview) {
+        pChildren.push(
+          new TextRun({
+            text: ' [Requer Revisão]',
+            font: 'Arial',
+            size: 19,
+            bold: true,
+            color: 'B45309',
+          })
+        );
+      }
+
+      if (ve.visibleText) {
+        pChildren.push(
+          new TextRun({
+            text: ` (Texto legível na tela: "${ve.visibleText}")`,
+            font: 'Arial',
+            size: 19,
+            italics: true,
+            color: '475569',
+          })
+        );
+      }
+
+      children.push(
+        new Paragraph({
+          spacing: { after: 120 },
+          children: pChildren,
+        })
+      );
+    }
+  } else {
+    children.push(
+      new Paragraph({
+        spacing: { after: 140 },
+        children: [
+          new TextRun({
+            text: 'Nenhuma descrição visual registrada ou solicitada para esta gravação.',
+            font: 'Arial',
+            size: 20,
+            italics: true,
+            color: '64748B',
+          }),
+        ],
+      })
+    );
+  }
+
+  // Section E: Trechos para Revisão
   if (data.reviewItems.length > 0) {
     children.push(
       new Paragraph({
@@ -380,7 +463,7 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
         spacing: { before: 300, after: 120 },
         children: [
           new TextRun({
-            text: 'D. TRECHOS PARA REVISÃO HUMANA',
+            text: 'E. TRECHOS PARA REVISÃO HUMANA',
             font: 'Arial',
             size: 24,
             bold: true,
@@ -416,14 +499,14 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
     }
   }
 
-  // Section E: Observação Obrigatória Legal
+  // Section F: Observação Obrigatória Legal
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 300, after: 100 },
       children: [
         new TextRun({
-          text: 'E. OBSERVAÇÃO LEGAL OBRIGATÓRIA',
+          text: 'F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA',
           font: 'Arial',
           size: 24,
           bold: true,
@@ -465,14 +548,14 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
     })
   );
 
-  // Section F: Metadados Técnicos
+  // Section G: Metadados Técnicos
   children.push(
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 300, after: 100 },
       children: [
         new TextRun({
-          text: 'F. METADADOS TÉCNICOS DO ARQUIVO E NUVEM',
+          text: 'G. METADADOS TÉCNICOS',
           font: 'Arial',
           size: 22,
           bold: true,
@@ -486,7 +569,6 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
     ['Identificador Único (ID)', data.technicalMetadata.id],
     ['Tamanho do Arquivo', data.technicalMetadata.fileSizeFormatted],
     ['Tipo MIME', data.technicalMetadata.mimeType],
-    ['URI Google Cloud Storage', data.technicalMetadata.storageUri],
   ];
 
   if (data.technicalMetadata.sampleRateHertz) {

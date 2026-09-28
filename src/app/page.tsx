@@ -22,8 +22,9 @@ import {
   Activity,
   Ban,
   KeyRound,
+  Video,
 } from 'lucide-react';
-import { TranscriptionJobProps, Speaker } from '@/domain/entities/transcription-job';
+import { TranscriptionJobProps, Speaker, TranscriptSegment } from '@/domain/entities/transcription-job';
 import { TranscriptionType, TranscriptionStatus } from '@/domain/enums/transcription-enums';
 import { useAuth } from '@/infrastructure/auth/auth-context';
 import { AuthView } from '@/app/components/auth-view';
@@ -82,7 +83,7 @@ export default function DashboardPage() {
 
   const [jobs, setJobs] = useState<TranscriptionJobProps[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'segments' | 'report' | 'summary' | 'metadata'>('segments');
+  const [activeTab, setActiveTab] = useState<'segments' | 'visual' | 'report' | 'summary' | 'metadata'>('segments');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<TranscriptionType | 'all'>('all');
   const [isLoading, setIsLoading] = useState(true);
@@ -100,8 +101,19 @@ export default function DashboardPage() {
   const [reauthError, setReauthError] = useState<string | null>(null);
   const [isReauthenticating, setIsReauthenticating] = useState(false);
 
-  // Player seeking state
+  // Player seeking state: startTime + optional endTime for auto-stop
   const [seekTime, setSeekTime] = useState<number | null>(null);
+  const [seekEndTime, setSeekEndTime] = useState<number | null>(null);
+  const [seekNonce, setSeekNonce] = useState<number>(0);
+  const [currentPlayTime, setCurrentPlayTime] = useState<number>(0);
+
+  // Inline Speaker Editing State
+  const [editingSpeakerSegmentId, setEditingSpeakerSegmentId] = useState<string | null>(null);
+  const [inlineName, setInlineName] = useState('');
+  const [inlineRole, setInlineRole] = useState('');
+  const [inlineNotes, setInlineNotes] = useState('');
+  const [isSavingInlineSpeaker, setIsSavingInlineSpeaker] = useState(false);
+  const [inlineSpeakerSuccess, setInlineSpeakerSuccess] = useState<string | null>(null);
 
   // New Job Form State
   const [newTitle, setNewTitle] = useState('');
@@ -109,6 +121,7 @@ export default function DashboardPage() {
   const [newReference, setNewReference] = useState('');
   const [newContext, setNewContext] = useState('');
   const [newEventDate, setNewEventDate] = useState('');
+  const [includeVisualDescription, setIncludeVisualDescription] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -227,9 +240,13 @@ export default function DashboardPage() {
   }, [user, getAuthHeader]);
 
   // Active polling when there is an ongoing job (queued or processing)
+  // NOTE: 'cancelled' jobs are EXCLUDED from active polling to prevent
+  // the cancellation from being overwritten by a stale Firestore read.
   useEffect(() => {
     const hasActiveJobs = jobs.some(
-      (j) => j.status === 'queued' || j.status === 'processing' || j.status === 'uploaded'
+      (j) =>
+        (j.status === 'queued' || j.status === 'processing' || j.status === 'uploaded') &&
+        !j.cancellationRequested
     );
 
     if (!hasActiveJobs) return;
@@ -312,6 +329,7 @@ export default function DashboardPage() {
             caseReference: newReference.trim() ? newReference.trim() : null,
             context: newContext.trim() ? newContext.trim() : null,
             eventDate: newEventDate.trim() ? newEventDate.trim() : null,
+            includeVisualDescription: Boolean(includeVisualDescription),
             originalFileName: selectedFile.name,
             mimeType: selectedFile.type || 'audio/mpeg',
             fileSizeBytes: selectedFile.size,
@@ -387,6 +405,7 @@ export default function DashboardPage() {
         setNewEventDate('');
         setSelectedFile(null);
         setUploadProgress(null);
+        setIncludeVisualDescription(false);
         return;
       }
 
@@ -493,6 +512,105 @@ export default function DashboardPage() {
     };
 
     setJobs((prev) => prev.map((j) => (j.id === updatedJob.id ? updatedJob : j)));
+  }
+
+  function handlePlaySegment(startTime: number, endTime: number) {
+    setSeekTime(startTime);
+    setSeekEndTime(endTime);
+    setSeekNonce((prev) => prev + 1);
+  }
+
+  function handleStartInlineEdit(seg: TranscriptSegment) {
+    setEditingSpeakerSegmentId(seg.id);
+    const existingSpeaker = selectedJob?.result?.speakers?.find((s) => s.speakerId === seg.speakerId);
+    setInlineName(
+      seg.displayName && !isGenericSpeakerName(seg.displayName, seg.technicalLabel, seg.speakerId)
+        ? seg.displayName
+        : existingSpeaker?.displayName || ''
+    );
+    setInlineRole(seg.role || existingSpeaker?.role || '');
+    setInlineNotes(existingSpeaker?.notes || '');
+    setInlineSpeakerSuccess(null);
+  }
+
+  async function handleSaveInlineSpeaker(speakerId: string) {
+    if (!selectedJob) return;
+    setIsSavingInlineSpeaker(true);
+    setInlineSpeakerSuccess(null);
+    try {
+      const authHeaders = await getAuthHeader();
+      const trimmedName = inlineName.trim();
+      const trimmedRole = inlineRole.trim();
+      const trimmedNotes = inlineNotes.trim();
+
+      const payload = {
+        speakerId,
+        displayName: trimmedName || null,
+        role: trimmedRole || null,
+        notes: trimmedNotes || null,
+      };
+
+      const res = await fetch(`/api/transcriptions/${selectedJob.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Falha ao atualizar falante.');
+      }
+
+      // Propagate to all segments of this speakerId and update job locally
+      setJobs((prev) =>
+        prev.map((j) => {
+          if (j.id !== selectedJob.id || !j.result) return j;
+          const updatedSpeakers = (j.result.speakers || []).map((spk) => {
+            if (spk.speakerId === speakerId) {
+              return {
+                ...spk,
+                displayName: trimmedName || undefined,
+                role: trimmedRole || undefined,
+                notes: trimmedNotes || undefined,
+                manuallyConfirmed: true,
+                updatedAt: new Date(),
+              };
+            }
+            return spk;
+          });
+          const updatedSegments = j.result.segments.map((s) => {
+            if (s.speakerId === speakerId) {
+              return {
+                ...s,
+                displayName: trimmedName || undefined,
+                role: trimmedRole || undefined,
+              };
+            }
+            return s;
+          });
+          return {
+            ...j,
+            result: {
+              ...j.result,
+              speakers: updatedSpeakers,
+              segments: updatedSegments,
+            },
+          };
+        })
+      );
+
+      setEditingSpeakerSegmentId(null);
+      setInlineSpeakerSuccess(`Falante ${speakerId} atualizado com sucesso em todas as falas.`);
+      setTimeout(() => setInlineSpeakerSuccess(null), 3500);
+    } catch (err) {
+      console.error('Erro ao salvar identificação inline:', err);
+      alert(err instanceof Error ? err.message : 'Erro ao atualizar falante.');
+    } finally {
+      setIsSavingInlineSpeaker(false);
+    }
   }
 
   function formatBytes(bytes: number) {
@@ -1195,6 +1313,9 @@ export default function DashboardPage() {
                 audioMetadata={selectedJob.audioMetadata}
                 token={userToken}
                 seekTime={seekTime}
+                seekNonce={seekNonce}
+                endTime={seekEndTime}
+                onTimeUpdate={(t) => setCurrentPlayTime(t)}
                 needsReauth={needsReauth}
                 onReauthRequested={() => setIsReauthModalOpen(true)}
               />
@@ -1232,6 +1353,34 @@ export default function DashboardPage() {
                 <FileText size={15} />
                 Transcrição com Falantes
               </button>
+
+              {(selectedJob.includeVisualDescription ||
+                (selectedJob.result?.visualEvents &&
+                  selectedJob.result.visualEvents.length > 0)) && (
+                <button
+                  id="tab-visual"
+                  onClick={() => setActiveTab('visual')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '10px 14px',
+                    border: 'none',
+                    background: 'transparent',
+                    color: activeTab === 'visual' ? '#ffffff' : 'var(--text-secondary)',
+                    fontWeight: activeTab === 'visual' ? 600 : 500,
+                    fontSize: '0.88rem',
+                    cursor: 'pointer',
+                    borderBottom:
+                      activeTab === 'visual'
+                        ? '2px solid var(--accent-primary)'
+                        : '2px solid transparent',
+                  }}
+                >
+                  <Video size={15} />
+                  Descrição Visual ({selectedJob.result?.visualEvents?.length ?? 0})
+                </button>
+              )}
 
               <button
                 id="tab-report"
@@ -1410,12 +1559,13 @@ export default function DashboardPage() {
                     </div>
 
                     <button
+                      id="btn-open-speaker-modal"
                       onClick={() => setIsSpeakerModalOpen(true)}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         gap: '6px',
-                        padding: '5px 10px',
+                        padding: '6px 12px',
                         background: 'rgba(99, 102, 241, 0.15)',
                         border: '1px solid rgba(99, 102, 241, 0.3)',
                         borderRadius: '6px',
@@ -1425,9 +1575,29 @@ export default function DashboardPage() {
                         cursor: 'pointer',
                       }}
                     >
-                      <UserCheck size={12} />
-                      Editar Falantes
+                      <UserCheck size={13} />
+                      Gerenciar Falantes
                     </button>
+                  </div>
+                )}
+
+                {/* Inline Speaker Success Banner */}
+                {inlineSpeakerSuccess && (
+                  <div
+                    style={{
+                      background: 'rgba(16, 185, 129, 0.12)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      color: '#34d399',
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      fontSize: '0.8rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                    }}
+                  >
+                    <CheckCircle2 size={16} />
+                    <span>{inlineSpeakerSuccess}</span>
                   </div>
                 )}
 
@@ -1435,70 +1605,271 @@ export default function DashboardPage() {
                 {selectedJob.status !== 'uploaded' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '4px' }}>
                     {selectedJob.result?.segments && selectedJob.result.segments.length > 0 ? (
-                      selectedJob.result.segments.map((seg) => (
-                        <div
-                          key={seg.id}
-                          style={{
-                            background: 'rgba(255, 255, 255, 0.02)',
-                            border: '1px solid var(--border-subtle)',
-                            borderRadius: '10px',
-                            padding: '14px 18px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '8px',
-                          }}
-                        >
+                      selectedJob.result.segments.map((seg) => {
+                        const isActiveSegment =
+                          currentPlayTime >= seg.startTime && currentPlayTime < seg.endTime;
+                        const isEditingThis = editingSpeakerSegmentId === seg.id;
+
+                        return (
                           <div
+                            key={seg.id}
+                            id={`seg-card-${seg.id}`}
                             style={{
+                              background: isActiveSegment
+                                ? 'rgba(99, 102, 241, 0.12)'
+                                : 'rgba(255, 255, 255, 0.02)',
+                              border: isActiveSegment
+                                ? '1px solid #6366f1'
+                                : '1px solid var(--border-subtle)',
+                              borderRadius: '10px',
+                              padding: '14px 18px',
                               display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
+                              flexDirection: 'column',
+                              gap: '8px',
+                              boxShadow: isActiveSegment ? '0 0 16px rgba(99, 102, 241, 0.25)' : 'none',
+                              transition: 'all 0.2s ease',
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              {/* Clickable timestamp that seeks the player */}
-                              <button
-                                onClick={() => setSeekTime(seg.startTime)}
-                                title="Reproduzir a partir deste trecho"
-                                style={{
-                                  fontSize: '0.74rem',
-                                  fontFamily: 'monospace',
-                                  color: '#38bdf8',
-                                  background: 'rgba(56, 189, 248, 0.1)',
-                                  border: '1px solid rgba(56, 189, 248, 0.25)',
-                                  padding: '2px 8px',
-                                  borderRadius: '4px',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                }}
-                              >
-                                {formatTimeDisplay(seg.startTime)} - {formatTimeDisplay(seg.endTime)}
-                              </button>
-                              <span
-                                style={{
-                                  fontSize: '0.76rem',
-                                  color: '#a5b4fc',
-                                  background: 'rgba(99, 102, 241, 0.15)',
-                                  padding: '2px 8px',
-                                  borderRadius: '4px',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {seg.displayName}
-                                {seg.role && ` — ${seg.role}`}
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: '8px',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                {/* Clickable timestamp that seeks the player and auto-stops at endTime */}
+                                <button
+                                  id={`btn-seek-seg-${seg.id}`}
+                                  onClick={() => handlePlaySegment(seg.startTime, seg.endTime)}
+                                  title={`Reproduzir trecho: ${formatTimeDisplay(seg.startTime)} → ${formatTimeDisplay(seg.endTime)}`}
+                                  style={{
+                                    fontSize: '0.74rem',
+                                    fontFamily: 'monospace',
+                                    color: '#38bdf8',
+                                    background: 'rgba(56, 189, 248, 0.1)',
+                                    border: '1px solid rgba(56, 189, 248, 0.25)',
+                                    padding: '2px 8px',
+                                    borderRadius: '4px',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                  }}
+                                >
+                                  ▶ {formatTimeDisplay(seg.startTime)} – {formatTimeDisplay(seg.endTime)}
+                                </button>
+
+                                {/* Separate speakerId badge */}
+                                <span
+                                  id={`badge-speaker-id-${seg.id}`}
+                                  style={{
+                                    fontSize: '0.72rem',
+                                    fontFamily: 'monospace',
+                                    background: 'rgba(99, 102, 241, 0.2)',
+                                    color: '#c7d2fe',
+                                    padding: '2px 6px',
+                                    borderRadius: '4px',
+                                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                                  }}
+                                >
+                                  {seg.speakerId}
+                                </span>
+
+                                {/* Display name and role */}
+                                <span
+                                  id={`label-speaker-name-${seg.id}`}
+                                  style={{
+                                    fontSize: '0.78rem',
+                                    color: '#a5b4fc',
+                                    background: 'rgba(99, 102, 241, 0.15)',
+                                    padding: '2px 8px',
+                                    borderRadius: '4px',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {seg.displayName || seg.speakerId}
+                                  {seg.role && ` — ${seg.role}`}
+                                </span>
+
+                                {/* Inline speaker identification toggle button */}
+                                <button
+                                  id={`btn-edit-inline-${seg.id}`}
+                                  onClick={() => handleStartInlineEdit(seg)}
+                                  title="Identificar este falante inline"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    background: 'rgba(99, 102, 241, 0.12)',
+                                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                                    color: '#c7d2fe',
+                                    padding: '2px 8px',
+                                    borderRadius: '4px',
+                                    fontSize: '0.72rem',
+                                    cursor: 'pointer',
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  <UserCheck size={12} />
+                                  Identificar Falante
+                                </button>
+
+                                {isActiveSegment && (
+                                  <span
+                                    style={{
+                                      fontSize: '0.72rem',
+                                      color: '#38bdf8',
+                                      fontWeight: 600,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                    }}
+                                  >
+                                    ● Reproduzindo
+                                  </span>
+                                )}
+                              </div>
+
+                              <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 600 }}>
+                                {Math.round(seg.confidence * 100)}% precisão
                               </span>
                             </div>
-                            <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 600 }}>
-                              {Math.round(seg.confidence * 100)}% precisão
-                            </span>
+
+                            {/* Inline Speaker Edit Form */}
+                            {isEditingThis && (
+                              <div
+                                style={{
+                                  background: 'rgba(15, 23, 42, 0.85)',
+                                  border: '1px solid rgba(99, 102, 241, 0.45)',
+                                  borderRadius: '8px',
+                                  padding: '12px 14px',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '10px',
+                                  marginTop: '4px',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                  <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#e0e7ff' }}>
+                                    Identificar participante ({seg.speakerId}) — Propagará para todas as falas deste orador:
+                                  </span>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', marginBottom: '2px' }}>
+                                      Nome Civil / Completo
+                                    </label>
+                                    <input
+                                      id={`input-inline-name-${seg.id}`}
+                                      type="text"
+                                      value={inlineName}
+                                      onChange={(e) => setInlineName(e.target.value)}
+                                      placeholder="Ex: Dr. João da Silva"
+                                      style={{
+                                        width: '100%',
+                                        background: 'rgba(0, 0, 0, 0.4)',
+                                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                                        borderRadius: '6px',
+                                        padding: '6px 10px',
+                                        color: '#ffffff',
+                                        fontSize: '0.82rem',
+                                        outline: 'none',
+                                      }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', marginBottom: '2px' }}>
+                                      Função no Ato
+                                    </label>
+                                    <input
+                                      id={`input-inline-role-${seg.id}`}
+                                      type="text"
+                                      value={inlineRole}
+                                      onChange={(e) => setInlineRole(e.target.value)}
+                                      placeholder="Ex: Juiz de Direito, Advogado, Testemunha"
+                                      style={{
+                                        width: '100%',
+                                        background: 'rgba(0, 0, 0, 0.4)',
+                                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                                        borderRadius: '6px',
+                                        padding: '6px 10px',
+                                        color: '#ffffff',
+                                        fontSize: '0.82rem',
+                                        outline: 'none',
+                                      }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', marginBottom: '2px' }}>
+                                      Observações
+                                    </label>
+                                    <input
+                                      id={`input-inline-notes-${seg.id}`}
+                                      type="text"
+                                      value={inlineNotes}
+                                      onChange={(e) => setInlineNotes(e.target.value)}
+                                      placeholder="Ex: OAB/SP 12345, Presente por videoconferência"
+                                      style={{
+                                        width: '100%',
+                                        background: 'rgba(0, 0, 0, 0.4)',
+                                        border: '1px solid rgba(255, 255, 255, 0.15)',
+                                        borderRadius: '6px',
+                                        padding: '6px 10px',
+                                        color: '#ffffff',
+                                        fontSize: '0.82rem',
+                                        outline: 'none',
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                                  <button
+                                    id={`btn-cancel-inline-${seg.id}`}
+                                    type="button"
+                                    onClick={() => setEditingSpeakerSegmentId(null)}
+                                    style={{
+                                      padding: '5px 12px',
+                                      borderRadius: '6px',
+                                      background: 'transparent',
+                                      border: '1px solid var(--border-subtle)',
+                                      color: 'var(--text-secondary)',
+                                      fontSize: '0.76rem',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    id={`btn-save-inline-${seg.id}`}
+                                    type="button"
+                                    disabled={isSavingInlineSpeaker}
+                                    onClick={() => handleSaveInlineSpeaker(seg.speakerId)}
+                                    style={{
+                                      padding: '5px 14px',
+                                      borderRadius: '6px',
+                                      background: 'var(--accent-primary)',
+                                      border: 'none',
+                                      color: '#ffffff',
+                                      fontSize: '0.76rem',
+                                      fontWeight: 600,
+                                      cursor: isSavingInlineSpeaker ? 'not-allowed' : 'pointer',
+                                    }}
+                                  >
+                                    {isSavingInlineSpeaker ? 'Salvando...' : 'Salvar e Propagar'}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            <p style={{ fontSize: '0.92rem', lineHeight: '1.6', color: '#e2e8f0', margin: 0 }}>
+                              {seg.text}
+                            </p>
                           </div>
-                          <p style={{ fontSize: '0.92rem', lineHeight: '1.6', color: '#e2e8f0' }}>
-                            {seg.text}
-                          </p>
-                        </div>
-                      ))
+                        );
+                      })
                     ) : (
                       <div
                         style={{
@@ -1512,6 +1883,113 @@ export default function DashboardPage() {
                           : 'Nenhum segmento transcrito disponível.'}
                       </div>
                     )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB: Visual Description */}
+            {activeTab === 'visual' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div
+                  style={{
+                    background: 'rgba(99, 102, 241, 0.08)',
+                    border: '1px solid rgba(99, 102, 241, 0.25)',
+                    borderRadius: '10px',
+                    padding: '16px 20px',
+                  }}
+                >
+                  <h3 style={{ fontSize: '1.05rem', fontWeight: 600, color: '#f8fafc', marginBottom: '6px' }}>
+                    D. DESCRIÇÃO VISUAL DA GRAVAÇÃO
+                  </h3>
+                  <p style={{ fontSize: '0.82rem', color: '#cbd5e1', lineHeight: '1.5', margin: 0 }}>
+                    Fatos visualmente observáveis registrados cronologicamente pelo modelo multimodal Gemini,
+                    com estrita separação da transcrição literal dos depoimentos. Não há inferência de identidade ou juízo de valor.
+                  </p>
+                </div>
+
+                {selectedJob.result?.visualEvents && selectedJob.result.visualEvents.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {selectedJob.result.visualEvents.map((evt, idx) => (
+                      <div
+                        key={`vis-${idx}`}
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.02)',
+                          border: evt.needsReview
+                            ? '1px solid rgba(245, 158, 11, 0.35)'
+                            : '1px solid var(--border-subtle)',
+                          borderRadius: '10px',
+                          padding: '14px 18px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                          <button
+                            id={`btn-seek-visual-${idx}`}
+                            onClick={() => handlePlaySegment(evt.startTimeSeconds, evt.endTimeSeconds)}
+                            title={`Reproduzir trecho do evento: ${formatTimeDisplay(evt.startTimeSeconds)} → ${formatTimeDisplay(evt.endTimeSeconds)}`}
+                            style={{
+                              fontSize: '0.74rem',
+                              fontFamily: 'monospace',
+                              color: '#38bdf8',
+                              background: 'rgba(56, 189, 248, 0.1)',
+                              border: '1px solid rgba(56, 189, 248, 0.25)',
+                              padding: '2px 8px',
+                              borderRadius: '4px',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            ▶ {formatTimeDisplay(evt.startTimeSeconds)} – {formatTimeDisplay(evt.endTimeSeconds)}
+                          </button>
+
+                          {evt.needsReview && (
+                            <span
+                              style={{
+                                fontSize: '0.72rem',
+                                color: '#fbbf24',
+                                background: 'rgba(245, 158, 11, 0.15)',
+                                border: '1px solid rgba(245, 158, 11, 0.3)',
+                                padding: '2px 8px',
+                                borderRadius: '4px',
+                                fontWeight: 600,
+                              }}
+                            >
+                              ⚠️ Necessita Revisão Humana
+                            </span>
+                          )}
+                        </div>
+
+                        <p style={{ fontSize: '0.9rem', lineHeight: '1.5', color: '#e2e8f0', margin: 0 }}>
+                          {evt.description}
+                        </p>
+
+                        {evt.visibleText && (
+                          <div
+                            style={{
+                              fontSize: '0.8rem',
+                              color: '#a5b4fc',
+                              background: 'rgba(99, 102, 241, 0.08)',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              borderLeft: '3px solid #6366f1',
+                            }}
+                          >
+                            <strong>Texto visual exibido:</strong> &ldquo;{evt.visibleText}&rdquo;
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ padding: '36px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    {selectedJob.status === 'processing'
+                      ? 'Descrição visual sendo gerada junto ao processamento...'
+                      : 'Nenhuma descrição visual disponível para esta gravação.'}
                   </div>
                 )}
               </div>
@@ -2177,6 +2655,49 @@ export default function DashboardPage() {
                 </div>
               </div>
 
+              {/* Optional Visual Description checkbox when video is selected */}
+              {Boolean(
+                selectedFile &&
+                  (selectedFile.type.startsWith('video') ||
+                    selectedFile.name.match(/\.(mp4|mov|mkv|avi|webm)$/i))
+              ) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '12px 14px',
+                    background: 'rgba(99, 102, 241, 0.1)',
+                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                    borderRadius: '8px',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    id="check-include-visual-description"
+                    checked={includeVisualDescription}
+                    onChange={(e) => setIncludeVisualDescription(e.target.checked)}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      accentColor: '#6366f1',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  <label
+                    htmlFor="check-include-visual-description"
+                    style={{
+                      fontSize: '0.84rem',
+                      color: '#e0e7ff',
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                    }}
+                  >
+                    Incluir descrição visual da gravação (Gemini Multimodal)
+                  </label>
+                </div>
+              )}
+
               {/* Progress Bar during Upload */}
               {uploadProgress !== null && (
                 <div>
@@ -2258,6 +2779,149 @@ export default function DashboardPage() {
                       ? 'Enviando...'
                       : 'Criando...'
                     : 'Iniciar Sessão'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* GLOBAL SPEAKER MANAGER MODAL */}
+      {isSpeakerModalOpen && selectedJob && selectedJob.result?.speakers && (
+        <SpeakerModal
+          jobId={selectedJob.id}
+          speakers={selectedJob.result.speakers}
+          segments={selectedJob.result.segments}
+          audioMetadata={selectedJob.audioMetadata}
+          token={userToken}
+          onClose={() => setIsSpeakerModalOpen(false)}
+          onSaved={handleSpeakersSaved}
+        />
+      )}
+
+      {/* SAFE DELETE / CANCEL MODAL */}
+      {isDeleteModalOpen && selectedJob && (
+        <DeleteConfirmModal
+          isOpen={isDeleteModalOpen}
+          onClose={() => setIsDeleteModalOpen(false)}
+          onConfirm={async () => {
+            await handleDeleteJob();
+            setIsDeleteModalOpen(false);
+          }}
+          sessionTitle={selectedJob.title}
+          status={selectedJob.status}
+          mode={isSelectedJobActive ? 'cancel' : 'delete'}
+        />
+      )}
+
+      {/* RE-AUTHENTICATION MODAL */}
+      {isReauthModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              background: '#0f172a',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              borderRadius: '14px',
+              padding: '24px',
+              width: '100%',
+              maxWidth: '440px',
+              boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.6)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+              <KeyRound size={22} color="#818cf8" />
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 600, color: '#f8fafc', margin: 0 }}>
+                Confirmar Senha
+              </h3>
+            </div>
+            <p style={{ fontSize: '0.84rem', color: '#cbd5e1', marginBottom: '16px', lineHeight: '1.5' }}>
+              Por segurança jurídica, confirme sua senha para revalidar a sessão e reproduzir mídias confidenciais.
+            </p>
+            {reauthError && (
+              <div
+                style={{
+                  background: 'rgba(239, 68, 68, 0.15)',
+                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                  color: '#f87171',
+                  padding: '8px 12px',
+                  borderRadius: '6px',
+                  fontSize: '0.8rem',
+                  marginBottom: '14px',
+                }}
+              >
+                {reauthError}
+              </div>
+            )}
+            <form onSubmit={handleReauth} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <input
+                id="input-reauth-password"
+                type="password"
+                placeholder="Sua senha atual"
+                value={reauthPassword}
+                onChange={(e) => setReauthPassword(e.target.value)}
+                required
+                style={{
+                  background: 'rgba(0, 0, 0, 0.4)',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  color: '#ffffff',
+                  fontSize: '0.88rem',
+                  outline: 'none',
+                }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsReauthModalOpen(false);
+                    setReauthPassword('');
+                    setReauthError(null);
+                  }}
+                  disabled={isReauthenticating}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '8px',
+                    background: 'transparent',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  id="btn-submit-reauth"
+                  type="submit"
+                  disabled={isReauthenticating}
+                  style={{
+                    padding: '8px 18px',
+                    borderRadius: '8px',
+                    background: 'var(--accent-primary)',
+                    border: 'none',
+                    color: '#ffffff',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                    cursor: isReauthenticating ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {isReauthenticating ? 'Verificando...' : 'Reautenticar'}
                 </button>
               </div>
             </form>

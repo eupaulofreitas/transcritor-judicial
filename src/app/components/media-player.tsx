@@ -21,6 +21,9 @@ interface MediaPlayerProps {
   audioMetadata: AudioMetadata;
   token: string | null;
   seekTime?: number | null;
+  seekNonce?: number;
+  /** When set, auto-stop playback at this time (used by timestamp click) */
+  endTime?: number | null;
   onTimeUpdate?: (currentTime: number) => void;
   needsReauth?: boolean;
   onReauthRequested?: () => void;
@@ -35,12 +38,16 @@ export function MediaPlayer({
   audioMetadata,
   token,
   seekTime,
+  seekNonce,
+  endTime,
   onTimeUpdate,
   needsReauth,
   onReauthRequested,
 }: MediaPlayerProps) {
   const mediaRef = useRef<HTMLMediaElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  // Track the auto-stop endTime without causing re-renders on every frame
+  const endTimeRef = useRef<number | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -54,26 +61,38 @@ export function MediaPlayer({
   const [hasError, setHasError] = useState(false);
   const [isSessionError, setIsSessionError] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Whether the media element has loaded metadata (src is valid and accessible)
+  const [mediaReady, setMediaReady] = useState(false);
 
   const isVideo = audioMetadata.mimeType?.toLowerCase().includes('video');
 
-  // Media source URL authenticated via secure __session cookie (no sensitive JWT in query string)
-  const mediaSrc = jobId ? `/api/transcriptions/${jobId}/media` : '';
+  // Media source URL — authenticated via secure __session cookie (NO token in query string)
+  // Only set src after we have a valid session (token !== null means user is authenticated)
+  const mediaSrc = (jobId && token) ? `/api/transcriptions/${jobId}/media` : '';
 
-  // Handle external seek requests (e.g. clicking a transcript timestamp)
+  // ── Seek: handle external seek requests (timestamp click)
   useEffect(() => {
-    if (seekTime !== undefined && seekTime !== null && mediaRef.current) {
+    if (seekTime !== undefined && seekTime !== null && mediaRef.current && mediaReady) {
       mediaRef.current.currentTime = seekTime;
       mediaRef.current.play().catch(() => {});
     }
-  }, [seekTime]);
+  }, [seekTime, seekNonce, mediaReady]);
 
-  // Reload media element when jobId changes or re-authentication succeeds
+  // ── Auto-stop: track endTime in ref so it's available in timeupdate without stale closure
   useEffect(() => {
-    if (mediaRef.current) {
+    endTimeRef.current = (endTime !== undefined && endTime !== null) ? endTime : null;
+  }, [endTime]);
+
+  // ── Reload when jobId changes or token becomes available (re-authentication)
+  useEffect(() => {
+    if (mediaRef.current && mediaSrc) {
+      setMediaReady(false);
+      setHasError(false);
+      setIsSessionError(false);
+      setErrorMessage(null);
       mediaRef.current.load();
     }
-  }, [jobId, needsReauth]);
+  }, [jobId, mediaSrc]);
 
   const togglePlay = useCallback(() => {
     if (!mediaRef.current) return;
@@ -92,7 +111,7 @@ export function MediaPlayer({
         .catch(async (err) => {
           console.error('Falha ao reproduzir mídia:', err);
           setIsPlaying(false);
-          // Probe session to differentiate session authentication failure from other errors
+          // Probe session to differentiate auth failure from network error
           try {
             const check = await fetch('/api/auth/session', { method: 'GET' });
             if (check.ok) {
@@ -119,6 +138,13 @@ export function MediaPlayer({
     const cur = mediaRef.current.currentTime;
     setCurrentTime(cur);
     onTimeUpdate?.(cur);
+
+    // Auto-stop at endTime (segment playback)
+    if (endTimeRef.current !== null && cur >= endTimeRef.current) {
+      mediaRef.current.pause();
+      setIsPlaying(false);
+      endTimeRef.current = null; // clear so normal playback resumes after
+    }
   };
 
   const handleLoadedMetadata = () => {
@@ -127,6 +153,7 @@ export function MediaPlayer({
     if (mediaDuration && !isNaN(mediaDuration) && mediaDuration > 0 && isFinite(mediaDuration)) {
       setDuration(mediaDuration);
     }
+    setMediaReady(true);
     setHasError(false);
     setIsSessionError(false);
     setErrorMessage(null);
@@ -141,7 +168,10 @@ export function MediaPlayer({
   };
 
   const handleError = async () => {
+    // Only show error if we actually had a src set (token != null)
+    if (!mediaSrc) return;
     setIsPlaying(false);
+    setMediaReady(false);
     try {
       const check = await fetch('/api/auth/session', { method: 'GET' });
       if (check.ok) {
@@ -163,6 +193,8 @@ export function MediaPlayer({
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!progressBarRef.current || !mediaRef.current || duration <= 0) return;
+    // Clear any auto-stop target when user manually seeks
+    endTimeRef.current = null;
     const rect = progressBarRef.current.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const fraction = Math.max(0, Math.min(1, clickX / rect.width));
@@ -173,6 +205,8 @@ export function MediaPlayer({
 
   const skipSeconds = (offset: number) => {
     if (!mediaRef.current) return;
+    // Clear auto-stop when user skips manually
+    endTimeRef.current = null;
     const newTime = Math.max(0, Math.min(duration, mediaRef.current.currentTime + offset));
     mediaRef.current.currentTime = newTime;
     setCurrentTime(newTime);
@@ -208,6 +242,20 @@ export function MediaPlayer({
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
   const isAuthIssue = isSessionError || needsReauth;
 
+  // Shared event handlers for both <video> and <audio>
+  const mediaEventHandlers = {
+    onTimeUpdate: handleTimeUpdate,
+    onLoadedMetadata: handleLoadedMetadata,
+    onDurationChange: handleDurationChange,
+    onError: handleError,
+    onEnded: () => {
+      setIsPlaying(false);
+      endTimeRef.current = null;
+    },
+    onPlay: () => setIsPlaying(true),
+    onPause: () => setIsPlaying(false),
+  };
+
   return (
     <div
       style={{
@@ -222,19 +270,24 @@ export function MediaPlayer({
         boxShadow: '0 4px 20px -2px rgba(0, 0, 0, 0.4)',
       }}
     >
-      {/* Video element - ALWAYS rendered if media is video, keeping element alive when toggling display */}
-      {isVideo ? (
+      {/* 
+        Video element — ALWAYS rendered in DOM when media is video.
+        Uses CSS visibility + height trick to avoid element unmounting,
+        which would destroy the media buffer and trigger error events.
+        display:none would cause the browser to abort loading, firing the error event.
+      */}
+      {isVideo && (
         <div
           style={{
             position: 'relative',
             width: '100%',
-            maxHeight: isVideoVisible ? '340px' : '0px',
-            background: '#000000',
             borderRadius: '8px',
             overflow: 'hidden',
-            display: isVideoVisible ? 'flex' : 'none',
-            justifyContent: 'center',
-            alignItems: 'center',
+            background: isVideoVisible ? '#000000' : 'transparent',
+            // CSS-only toggle: keeps DOM element alive, preserves buffer
+            height: isVideoVisible ? 'auto' : '0px',
+            maxHeight: isVideoVisible ? '340px' : '0px',
+            visibility: isVideoVisible ? 'visible' : 'hidden',
             marginBottom: isVideoVisible ? '4px' : '0px',
             transition: 'max-height 0.2s ease',
           }}
@@ -244,28 +297,41 @@ export function MediaPlayer({
               if (el) mediaRef.current = el;
             }}
             src={mediaSrc}
-            onTimeUpdate={handleTimeUpdate}
-            onLoadedMetadata={handleLoadedMetadata}
-            onDurationChange={handleDurationChange}
-            onError={handleError}
-            onEnded={() => setIsPlaying(false)}
+            {...mediaEventHandlers}
             playsInline
             controls={false}
-            style={{ width: '100%', maxHeight: '340px', objectFit: 'contain' }}
+            preload="metadata"
+            style={{ width: '100%', maxHeight: '340px', objectFit: 'contain', display: 'block' }}
           />
         </div>
-      ) : (
+      )}
+
+      {/* Audio element — hidden natively, always present */}
+      {!isVideo && (
         <audio
           ref={(el) => {
             if (el) mediaRef.current = el;
           }}
           src={mediaSrc}
-          onTimeUpdate={handleTimeUpdate}
-          onLoadedMetadata={handleLoadedMetadata}
-          onDurationChange={handleDurationChange}
-          onError={handleError}
-          onEnded={() => setIsPlaying(false)}
+          {...mediaEventHandlers}
+          preload="metadata"
         />
+      )}
+
+      {/* No media source warning (not authenticated yet) */}
+      {!mediaSrc && !hasError && (
+        <div
+          style={{
+            padding: '8px 14px',
+            background: 'rgba(99, 102, 241, 0.08)',
+            border: '1px solid rgba(99, 102, 241, 0.2)',
+            borderRadius: '8px',
+            color: '#94a3b8',
+            fontSize: '0.82rem',
+          }}
+        >
+          Carregando mídia segura...
+        </div>
       )}
 
       {/* Differentiated Error / Re-authentication Banner */}

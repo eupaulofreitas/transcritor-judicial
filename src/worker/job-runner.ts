@@ -5,6 +5,7 @@ import {
   getMediaChunking,
   getSpeechToText,
   getTranscriptionLease,
+  getVisualDescription,
 } from '@/infrastructure/adapters';
 import {
   ProcessTranscriptionTaskUseCase,
@@ -20,6 +21,7 @@ import { TranscriptionLeasePort } from '@/application/ports/transcription-lease.
 import { classifyError, ClassifiedError } from '@/domain/errors/error-classification';
 import { GeminiTranscriptionError } from '@/infrastructure/ai/gemini-transcription.error';
 import { logStructured } from '@/infrastructure/logging/logger';
+import { VisualDescriptionPort } from '@/application/ports/visual-description.port';
 
 export interface JobRunnerDependencies {
   repository: TranscriptionRepositoryPort;
@@ -28,6 +30,7 @@ export interface JobRunnerDependencies {
   mediaChunking: MediaChunkingPort;
   speechToText: SpeechToTextPort;
   leasePort: TranscriptionLeasePort;
+  visualDescriptionPort?: VisualDescriptionPort;
   config?: ProcessTranscriptionTaskConfig;
 }
 
@@ -115,6 +118,7 @@ export async function runTranscriptionJob(
     const mediaChunking = deps?.mediaChunking ?? getMediaChunking();
     const speechToText = deps?.speechToText ?? getSpeechToText();
     const leasePort = deps?.leasePort ?? getTranscriptionLease();
+    const visualDescriptionPort = deps?.visualDescriptionPort ?? getVisualDescription();
 
     const resolvedOwnerId =
       ownerId ||
@@ -131,7 +135,8 @@ export async function runTranscriptionJob(
         ...deps?.config,
         ownerId: resolvedOwnerId,
       },
-      leasePort
+      leasePort,
+      visualDescriptionPort
     );
 
     const result = await useCase.execute({

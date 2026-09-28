@@ -601,10 +601,6 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
                 <span style={{ color: '#cbd5e1' }}>{reportData.technicalMetadata.sampleRateHertz} Hz</span>
               </div>
             )}
-            <div style={{ gridColumn: 'span 2' }}>
-              <span>Storage URI: </span>
-              <span style={{ color: '#38bdf8' }}>{reportData.technicalMetadata.storageUri}</span>
-            </div>
           </div>
         )}
       </section>

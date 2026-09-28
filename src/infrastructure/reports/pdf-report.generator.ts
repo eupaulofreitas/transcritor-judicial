@@ -6,14 +6,16 @@ export function generatePdfReport(data: TranscriptionReportData): Promise<Buffer
     try {
       const doc = new PDFDocument({
         size: 'A4',
-        margins: { top: 40, bottom: 50, left: 45, right: 45 },
+        margins: { top: 50, bottom: 55, left: 50, right: 50 },
         bufferPages: true,
         info: {
-          Title: `${data.title} - ${data.session.title}`,
+          Title: data.session.title,
           Author: 'Transcritor Judicial',
           Subject: 'Relatório Oficial de Transcrição',
-          Creator: 'Transcritor Judicial (Google Cloud & Gemini)',
+          Creator: 'Transcritor Judicial — Google Cloud & Gemini',
         },
+        // Ensure only pages with content are created
+        autoFirstPage: true,
       });
 
       const chunks: Buffer[] = [];
@@ -22,166 +24,232 @@ export function generatePdfReport(data: TranscriptionReportData): Promise<Buffer
       doc.on('error', (err) => reject(err));
 
       const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const LEFT = doc.page.margins.left;
 
-      // Header branding
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#4F46E5').text(data.title, { align: 'center' });
+      // Helper: draw horizontal separator line
+      const drawSeparator = (color = '#CBD5E1', lineWidth = 0.6) => {
+        doc.strokeColor(color).lineWidth(lineWidth)
+          .moveTo(LEFT, doc.y + 2)
+          .lineTo(LEFT + pageWidth, doc.y + 2)
+          .stroke();
+        doc.moveDown(0.5);
+      };
+
+      // Helper: check if near page bottom and add page if needed
+      const checkPage = (minSpace = 80) => {
+        if (doc.y > doc.page.height - doc.page.margins.bottom - minSpace) {
+          doc.addPage();
+        }
+      };
+
+      // Helper: draw section header
+      const sectionHeader = (text: string, color = '#1E293B') => {
+        checkPage(100);
+        doc.moveDown(0.6);
+        doc.fontSize(11).font('Helvetica-Bold').fillColor(color).text(text);
+        drawSeparator();
+      };
+
+      // ── HEADER ──────────────────────────────────────────────────────────
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#4F46E5').text(data.title, { align: 'center' });
       doc.moveDown(0.2);
-      doc.fontSize(16).font('Helvetica-Bold').fillColor('#0F172A').text(data.subtitle, { align: 'center' });
-      doc.moveDown(1.0);
+      doc.fontSize(15).font('Helvetica-Bold').fillColor('#0F172A').text(data.subtitle, { align: 'center' });
+      doc.moveDown(0.3);
+      // Thin colored bar under title
+      doc.strokeColor('#4F46E5').lineWidth(1.5)
+        .moveTo(LEFT + pageWidth * 0.2, doc.y)
+        .lineTo(LEFT + pageWidth * 0.8, doc.y)
+        .stroke();
+      doc.moveDown(0.8);
 
-      // Section A: DADOS DA SESSÃO
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#1E293B').text('A. DADOS DA SESSÃO');
-      doc.strokeColor('#CBD5E1').lineWidth(0.8).moveTo(doc.x, doc.y + 2).lineTo(doc.x + pageWidth, doc.y + 2).stroke();
-      doc.moveDown(0.6);
+      // ── A. DADOS DO ATO ─────────────────────────────────────────────────
+      sectionHeader('A. DADOS DO ATO');
 
       const sessionItems: Array<[string, string]> = [
         ['Título da Sessão', data.session.title],
         ['Tipo', data.session.typeLabel],
       ];
-      if (data.session.caseReference) {
-        sessionItems.push(['Processo / Referência', data.session.caseReference]);
-      }
-      if (data.session.context) {
-        sessionItems.push(['Contexto da Gravação', data.session.context]);
-      }
-      if (data.session.eventDate) {
-        sessionItems.push(['Data da Audiência / Evento', data.session.eventDate]);
-      }
+      if (data.session.caseReference) sessionItems.push(['Processo / Referência', data.session.caseReference]);
+      if (data.session.context) sessionItems.push(['Contexto da Gravação', data.session.context]);
+      if (data.session.eventDate) sessionItems.push(['Data da Audiência / Evento', data.session.eventDate]);
       sessionItems.push(
         ['Arquivo Original', data.session.originalFileName],
         ['Duração Real', data.session.durationFormatted],
         ['Idioma', data.session.languageCode],
-        ['Data de Envio', data.session.createdAtFormatted]
+        ['Data de Envio', data.session.createdAtFormatted],
       );
       if (data.session.completedAtFormatted) {
         sessionItems.push(['Data de Conclusão', data.session.completedAtFormatted]);
       }
       sessionItems.push(['Status', data.session.statusLabel]);
 
-      doc.fontSize(9);
+      doc.fontSize(8.5);
       for (const [lbl, val] of sessionItems) {
         const startY = doc.y;
-        doc.font('Helvetica-Bold').fillColor('#475569').text(lbl, doc.page.margins.left, startY, { width: 140 });
-        doc.font('Helvetica').fillColor('#0F172A').text(val, doc.page.margins.left + 145, startY, { width: pageWidth - 145 });
-        doc.moveDown(0.25);
+        doc.font('Helvetica-Bold').fillColor('#475569').text(lbl, LEFT, startY, { width: 135, continued: false });
+        // Position cursor manually
+        const labelH = doc.heightOfString(lbl, { width: 135 });
+        doc.font('Helvetica').fillColor('#0F172A').text(val, LEFT + 140, startY, { width: pageWidth - 140 });
+        // Move to max of both heights
+        const valH = doc.heightOfString(val, { width: pageWidth - 140 });
+        doc.y = startY + Math.max(labelH, valH) + 3;
       }
-      doc.moveDown(0.8);
-
-      // Section B: PARTICIPANTES
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#1E293B').text('B. PARTICIPANTES IDENTIFICADOS');
-      doc.strokeColor('#CBD5E1').lineWidth(0.8).moveTo(doc.x, doc.y + 2).lineTo(doc.x + pageWidth, doc.y + 2).stroke();
       doc.moveDown(0.6);
+
+      // ── B. PARTICIPANTES ─────────────────────────────────────────────────
+      sectionHeader('B. PARTICIPANTES');
 
       if (data.participants.length > 0) {
-        for (const p of data.participants) {
-          const roleStr = p.role ? ` — ${p.role}` : '';
-          const notesStr = p.notes ? ` (${p.notes})` : '';
-          const confirmedStr = p.manuallyConfirmed ? ' [Confirmado]' : '';
+        // Table header
+        const colLabel = LEFT;
+        const colName = LEFT + 90;
+        const colRole = LEFT + 260;
+        const colNotes = LEFT + 380;
 
-          doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#4F46E5').text(`[${p.technicalLabel}] `, { continued: true });
-          if (p.displayName === 'Não identificado') {
-            doc.font('Helvetica-Oblique').fillColor('#64748B').text('Não identificado', { continued: true });
-          } else {
-            doc.font('Helvetica-Bold').fillColor('#0F172A').text(p.displayName, { continued: true });
-          }
-          doc.font('Helvetica').fillColor('#334155').text(`${roleStr}${notesStr}`, { continued: true });
-          if (confirmedStr) {
-            doc.font('Helvetica-Oblique').fillColor('#16A34A').text(confirmedStr);
-          } else {
-            doc.text('');
-          }
-          doc.moveDown(0.2);
+        doc.fontSize(8).font('Helvetica-Bold').fillColor('#64748B');
+        doc.text('Falante', colLabel, doc.y, { width: 88, continued: false });
+        const headerY = doc.y - 10;
+        doc.text('Nome Identificado', colName, headerY, { width: 165 });
+        doc.text('Função', colRole, headerY, { width: 115 });
+        doc.text('Observações', colNotes, headerY, { width: pageWidth - (colNotes - LEFT) });
+        doc.moveDown(0.3);
+        doc.strokeColor('#E2E8F0').lineWidth(0.5)
+          .moveTo(LEFT, doc.y).lineTo(LEFT + pageWidth, doc.y).stroke();
+        doc.moveDown(0.3);
+
+        doc.fontSize(8.5);
+        for (const p of data.participants) {
+          checkPage(40);
+          const rowY = doc.y;
+          doc.font('Helvetica-Bold').fillColor('#4F46E5').text(p.technicalLabel, colLabel, rowY, { width: 86 });
+          const labelH = doc.heightOfString(p.technicalLabel, { width: 86 });
+          
+          const nameColor = p.displayName === 'Não identificado' ? '#64748B' : '#0F172A';
+          doc.font(p.displayName === 'Não identificado' ? 'Helvetica-Oblique' : 'Helvetica-Bold')
+            .fillColor(nameColor)
+            .text(p.displayName, colName, rowY, { width: 165 });
+          const nameH = doc.heightOfString(p.displayName, { width: 165 });
+
+          doc.font('Helvetica').fillColor('#334155')
+            .text(p.role || '—', colRole, rowY, { width: 115 });
+          const roleH = doc.heightOfString(p.role || '—', { width: 115 });
+
+          doc.font('Helvetica').fillColor('#64748B')
+            .text(p.notes || '—', colNotes, rowY, { width: pageWidth - (colNotes - LEFT) });
+          const notesH = doc.heightOfString(p.notes || '—', { width: pageWidth - (colNotes - LEFT) });
+
+          doc.y = rowY + Math.max(labelH, nameH, roleH, notesH) + 4;
         }
       } else {
-        doc.fontSize(9).font('Helvetica-Oblique').fillColor('#64748B').text('Nenhum participante identificado.');
+        doc.fontSize(8.5).font('Helvetica-Oblique').fillColor('#64748B').text('Nenhum participante identificado.');
       }
-      doc.moveDown(0.8);
-
-      // Section C: TRANSCRIÇÃO CRONOLÓGICA
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#1E293B').text('C. TRANSCRIÇÃO CRONOLÓGICA');
-      doc.strokeColor('#CBD5E1').lineWidth(0.8).moveTo(doc.x, doc.y + 2).lineTo(doc.x + pageWidth, doc.y + 2).stroke();
       doc.moveDown(0.6);
+
+      // ── C. TRANSCRIÇÃO CRONOLÓGICA ───────────────────────────────────────
+      sectionHeader('C. TRANSCRIÇÃO CRONOLÓGICA');
 
       if (data.segments.length > 0) {
         for (const seg of data.segments) {
-          // Check if near page bottom to avoid orphan header
-          if (doc.y > doc.page.height - 90) {
-            doc.addPage();
-          }
+          checkPage(60);
 
-          doc.fontSize(9.5);
-          doc.font('Courier-Bold').fillColor('#4F46E5').text(`[${seg.timeRangeFormatted}] `, { continued: true });
-          doc.font('Helvetica-Bold').fillColor('#0F172A').text(seg.speakerHeader);
-          doc.moveDown(0.15);
+          doc.fontSize(8.5);
+          // Speaker + timestamp header
+          doc.font('Courier-Bold').fillColor('#4F46E5').text(`[${seg.timeRangeFormatted}]`, LEFT, doc.y, { continued: true });
+          doc.font('Helvetica-Bold').fillColor('#0F172A').text(`  ${seg.speakerHeader}`);
+          doc.moveDown(0.1);
 
+          // Transcript text
           doc.font('Helvetica').fillColor('#1E293B').text(seg.text, {
-            indent: 12,
+            indent: 14,
             align: 'justify',
-            lineGap: 1.5,
+            lineGap: 1.2,
           });
-          doc.moveDown(0.5);
+          doc.moveDown(0.45);
         }
       } else {
-        doc.fontSize(9).font('Helvetica-Oblique').fillColor('#64748B').text('Nenhuma transcrição disponível.');
+        doc.fontSize(8.5).font('Helvetica-Oblique').fillColor('#64748B').text('Nenhuma transcrição disponível.');
       }
-      doc.moveDown(0.8);
+      doc.moveDown(0.6);
 
-      // Section D: TRECHOS PARA REVISÃO (if any)
+      // ── D. DESCRIÇÃO VISUAL DA GRAVAÇÃO ──────────────────────────────────
+      sectionHeader('D. DESCRIÇÃO VISUAL DA GRAVAÇÃO');
+
+      if (data.visualEvents && data.visualEvents.length > 0) {
+        for (const ve of data.visualEvents) {
+          checkPage(50);
+          doc.fontSize(8.5);
+          doc.font('Courier-Bold').fillColor('#4F46E5').text(`[${ve.timeRangeFormatted}]`, LEFT, doc.y, { continued: true });
+          if (ve.needsReview) {
+            doc.font('Helvetica-Bold').fillColor('#B45309').text('  [Requer Revisão]', { continued: true });
+          }
+          doc.font('Helvetica').fillColor('#1E293B').text(`  ${ve.description}`);
+          if (ve.visibleText) {
+            doc.font('Helvetica-Oblique').fillColor('#475569').text(`Texto legível na tela: "${ve.visibleText}"`, { indent: 14 });
+          }
+          doc.moveDown(0.35);
+        }
+      } else {
+        doc.fontSize(8.5).font('Helvetica-Oblique').fillColor('#64748B').text('Nenhuma descrição visual registrada ou solicitada para esta gravação.');
+      }
+      doc.moveDown(0.6);
+
+      // ── E. TRECHOS PARA REVISÃO (opcional) ──────────────────────────────
       if (data.reviewItems.length > 0) {
-        if (doc.y > doc.page.height - 100) doc.addPage();
-
-        doc.fontSize(12).font('Helvetica-Bold').fillColor('#B45309').text('D. TRECHOS PARA REVISÃO HUMANA');
-        doc.strokeColor('#FDE68A').lineWidth(0.8).moveTo(doc.x, doc.y + 2).lineTo(doc.x + pageWidth, doc.y + 2).stroke();
-        doc.moveDown(0.5);
+        sectionHeader('E. TRECHOS PARA REVISÃO HUMANA', '#B45309');
 
         for (const r of data.reviewItems) {
-          doc.fontSize(9);
+          checkPage(40);
+          doc.fontSize(8.5);
           doc.font('Helvetica-Bold').fillColor('#B45309').text(`• [${r.timeRangeFormatted}] ${r.speakerName}: `, { continued: true });
           doc.font('Helvetica-Oblique').fillColor('#334155').text(`"${r.text}"`);
           doc.moveDown(0.2);
         }
-        doc.moveDown(0.8);
+        doc.moveDown(0.6);
       }
 
-      // Section E: OBSERVAÇÃO LEGAL
-      if (doc.y > doc.page.height - 90) doc.addPage();
-
-      doc.fontSize(11).font('Helvetica-Bold').fillColor('#1E293B').text('E. OBSERVAÇÃO LEGAL OBRIGATÓRIA');
+      // ── F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA ──────────────────────
+      checkPage(80);
+      doc.moveDown(0.4);
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#1E293B').text('F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA');
       doc.moveDown(0.3);
 
-      const noticeBoxY = doc.y;
       const noticeText = data.mandatoryNotice;
-      const textHeight = doc.heightOfString(noticeText, { width: pageWidth - 20 });
+      const noticeBoxY = doc.y;
+      const textH = doc.heightOfString(noticeText, { width: pageWidth - 20 });
+      const boxH = textH + 16;
 
-      doc.roundedRect(doc.page.margins.left, noticeBoxY, pageWidth, textHeight + 16, 4)
+      doc.roundedRect(LEFT, noticeBoxY, pageWidth, boxH, 4)
         .fillAndStroke('#EFF6FF', '#93C5FD');
 
-      doc.font('Helvetica-Oblique').fontSize(8.5).fillColor('#1E3A8A').text(noticeText, doc.page.margins.left + 10, noticeBoxY + 8, {
-        width: pageWidth - 20,
-        align: 'justify',
-      });
-      doc.y = noticeBoxY + textHeight + 24;
-
-      // Section F: METADADOS TÉCNICOS
-      if (doc.y > doc.page.height - 90) doc.addPage();
-
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#64748B').text('F. METADADOS TÉCNICOS');
-      doc.strokeColor('#E2E8F0').lineWidth(0.5).moveTo(doc.x, doc.y + 2).lineTo(doc.x + pageWidth, doc.y + 2).stroke();
+      doc.font('Helvetica-Oblique').fontSize(8).fillColor('#1E3A8A').text(
+        noticeText,
+        LEFT + 10,
+        noticeBoxY + 8,
+        { width: pageWidth - 20, align: 'justify' }
+      );
+      doc.y = noticeBoxY + boxH + 12;
       doc.moveDown(0.4);
 
-      doc.fontSize(8).font('Helvetica').fillColor('#64748B');
-      doc.text(`ID da Sessão: ${data.technicalMetadata.id} | Tamanho: ${data.technicalMetadata.fileSizeFormatted} | MIME: ${data.technicalMetadata.mimeType}`);
-      doc.text(`Storage URI: ${data.technicalMetadata.storageUri}`);
-      doc.moveDown(0.5);
+      // ── G. METADADOS TÉCNICOS (sem gs://, sem UID, sem bucket) ──────────
+      checkPage(60);
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#64748B').text('G. METADADOS TÉCNICOS');
+      doc.strokeColor('#E2E8F0').lineWidth(0.4)
+        .moveTo(LEFT, doc.y + 2).lineTo(LEFT + pageWidth, doc.y + 2).stroke();
+      doc.moveDown(0.4);
 
-      // Pagination Footers
+      doc.fontSize(7.5).font('Helvetica').fillColor('#64748B');
+      doc.text(`ID da Sessão: ${data.technicalMetadata.id}`);
+      doc.text(`Tamanho: ${data.technicalMetadata.fileSizeFormatted}  |  MIME: ${data.technicalMetadata.mimeType}${data.technicalMetadata.sampleRateHertz ? `  |  Taxa: ${data.technicalMetadata.sampleRateHertz} Hz` : ''}${data.technicalMetadata.channels ? `  |  Canais: ${data.technicalMetadata.channels}` : ''}`);
+      // NOTE: storageUri and userId are intentionally omitted from reports for security/privacy reasons.
+
+      // ── FOOTER PAGINATION ────────────────────────────────────────────────
       const range = doc.bufferedPageRange();
       for (let i = range.start; i < range.start + range.count; i++) {
         doc.switchToPage(i);
         doc.fontSize(8).font('Helvetica').fillColor('#94A3B8');
         doc.text(
           `${data.title} — Página ${i + 1} de ${range.count}`,
-          doc.page.margins.left,
+          LEFT,
           doc.page.height - 35,
           { align: 'right', width: pageWidth }
         );

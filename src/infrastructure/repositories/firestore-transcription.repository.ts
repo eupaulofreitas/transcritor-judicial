@@ -17,6 +17,20 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
     const docRef = this.db.collection('transcriptions').doc(job.id);
     const data = job.toJSON();
 
+    // RACE CONDITION GUARD: If the session in Firestore is ALREADY cancelled,
+    // a late worker or process saving status !== 'cancelled' MUST NOT overwrite it!
+    if (data.status !== 'cancelled' && typeof docRef.get === 'function') {
+      try {
+        const snap = await docRef.get();
+        if (snap?.exists && snap.data()?.status === 'cancelled') {
+          console.warn(`[FirestoreRepo] Ignorando tentativa de sobrescrever sessão cancelada ${job.id} com status=${data.status}`);
+          return;
+        }
+      } catch (checkErr) {
+        console.warn(`[FirestoreRepo] Falha não impeditiva ao verificar status prévio de ${job.id}:`, checkErr);
+      }
+    }
+
     const firestoreData: Record<string, unknown> = {
       id: data.id,
       userId: data.userId,
@@ -38,7 +52,10 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
         : null,
       cancellationRequested: data.cancellationRequested ?? false,
       deletionRequested: data.deletionRequested ?? false,
+      cancelledAt: data.cancelledAt ? Timestamp.fromDate(new Date(data.cancelledAt)) : null,
       errorMessage: data.errorMessage ?? null,
+      includeVisualDescription: data.includeVisualDescription ?? false,
+      visualDescriptionStatus: data.visualDescriptionStatus ?? null,
       createdAt: Timestamp.fromDate(data.createdAt),
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -305,7 +322,14 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       progress,
       cancellationRequested: data.cancellationRequested ?? false,
       deletionRequested: data.deletionRequested ?? false,
+      cancelledAt: data.cancelledAt instanceof Timestamp
+        ? data.cancelledAt.toDate()
+        : data.cancelledAt
+        ? new Date(data.cancelledAt)
+        : null,
       errorMessage: data.errorMessage ?? null,
+      includeVisualDescription: Boolean(data.includeVisualDescription),
+      visualDescriptionStatus: data.visualDescriptionStatus ?? null,
       createdAt,
       updatedAt,
     };

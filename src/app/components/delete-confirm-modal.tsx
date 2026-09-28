@@ -409,6 +409,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
         >
           <button
             ref={cancelBtnRef}
+            id="btn-cancel-delete-modal"
             type="button"
             onClick={onClose}
             disabled={isProcessing}
@@ -443,6 +444,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           </button>
 
           <button
+            id="btn-confirm-delete-modal"
             type="button"
             onClick={handleConfirm}
             disabled={isProcessing}
