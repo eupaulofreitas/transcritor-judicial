@@ -49,3 +49,7 @@ next-env.d.ts
 tests/fixtures/*.mp4
 tests/fixtures/*.wav
 tests/fixtures/*.mp3
+
+# playwright
+test-results/
+playwright-report/
