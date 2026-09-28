@@ -193,10 +193,9 @@ export function generatePdfReport(data: TranscriptionReportData): Promise<Buffer
       }
       doc.moveDown(0.6);
 
-      // ── E. TRECHOS PARA REVISÃO (opcional) ──────────────────────────────
+      // ── E. TRECHOS PARA REVISÃO HUMANA ─────────────────────────────────
+      sectionHeader('E. TRECHOS PARA REVISÃO HUMANA', '#B45309');
       if (data.reviewItems.length > 0) {
-        sectionHeader('E. TRECHOS PARA REVISÃO HUMANA', '#B45309');
-
         for (const r of data.reviewItems) {
           checkPage(40);
           doc.fontSize(8.5);
@@ -204,14 +203,16 @@ export function generatePdfReport(data: TranscriptionReportData): Promise<Buffer
           doc.font('Helvetica-Oblique').fillColor('#334155').text(`"${r.text}"`);
           doc.moveDown(0.2);
         }
-        doc.moveDown(0.6);
+      } else {
+        doc.fontSize(8.5).font('Helvetica-Oblique').fillColor('#64748B').text('Nenhum trecho marcado para revisão.');
       }
+      doc.moveDown(0.6);
 
       // ── F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA ──────────────────────
-      checkPage(80);
-      doc.moveDown(0.4);
-      doc.fontSize(10).font('Helvetica-Bold').fillColor('#1E293B').text('F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA');
+      checkPage(70);
       doc.moveDown(0.3);
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#1E293B').text('F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA');
+      doc.moveDown(0.25);
 
       const noticeText = data.mandatoryNotice;
       const noticeBoxY = doc.y;
@@ -227,20 +228,43 @@ export function generatePdfReport(data: TranscriptionReportData): Promise<Buffer
         noticeBoxY + 8,
         { width: pageWidth - 20, align: 'justify' }
       );
-      doc.y = noticeBoxY + boxH + 12;
-      doc.moveDown(0.4);
+      doc.y = noticeBoxY + boxH + 10;
+      doc.moveDown(0.3);
 
       // ── G. METADADOS TÉCNICOS (sem gs://, sem UID, sem bucket) ──────────
-      checkPage(60);
+      checkPage(35);
       doc.fontSize(9).font('Helvetica-Bold').fillColor('#64748B').text('G. METADADOS TÉCNICOS');
       doc.strokeColor('#E2E8F0').lineWidth(0.4)
         .moveTo(LEFT, doc.y + 2).lineTo(LEFT + pageWidth, doc.y + 2).stroke();
-      doc.moveDown(0.4);
+      doc.moveDown(0.3);
 
       doc.fontSize(7.5).font('Helvetica').fillColor('#64748B');
       doc.text(`ID da Sessão: ${data.technicalMetadata.id}`);
-      doc.text(`Tamanho: ${data.technicalMetadata.fileSizeFormatted}  |  MIME: ${data.technicalMetadata.mimeType}${data.technicalMetadata.sampleRateHertz ? `  |  Taxa: ${data.technicalMetadata.sampleRateHertz} Hz` : ''}${data.technicalMetadata.channels ? `  |  Canais: ${data.technicalMetadata.channels}` : ''}`);
+      doc.text(
+        `Tamanho: ${data.technicalMetadata.fileSizeFormatted}  |  MIME: ${data.technicalMetadata.mimeType}${data.technicalMetadata.sampleRateHertz ? `  |  Taxa: ${data.technicalMetadata.sampleRateHertz} Hz` : ''}${data.technicalMetadata.channels ? `  |  Canais: ${data.technicalMetadata.channels}` : ''}`,
+        { lineBreak: false }
+      );
       // NOTE: storageUri and userId are intentionally omitted from reports for security/privacy reasons.
+
+      // ── EMPTY PAGE PRUNING (Guarda anti-página órfã) ──────────────────────
+      // If a line break or margin boundary triggered an accidental trailing blank page, prune it
+      const rawDoc = doc as unknown as {
+        _pageBuffer?: unknown[];
+        _root?: { data?: { Pages?: { data?: { Kids?: unknown[]; Count?: number } } } };
+      };
+      if (
+        rawDoc._pageBuffer &&
+        rawDoc._pageBuffer.length > 1 &&
+        doc.y <= doc.page.margins.top + 2
+      ) {
+        rawDoc._pageBuffer.pop();
+        if (rawDoc._root?.data?.Pages?.data?.Kids) {
+          rawDoc._root.data.Pages.data.Kids.pop();
+          if (typeof rawDoc._root.data.Pages.data.Count === 'number') {
+            rawDoc._root.data.Pages.data.Count--;
+          }
+        }
+      }
 
       // ── FOOTER PAGINATION ────────────────────────────────────────────────
       const range = doc.bufferedPageRange();

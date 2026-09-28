@@ -143,4 +143,24 @@ describe('GET /api/transcriptions/[id]/report', () => {
     // PDF Magic bytes
     expect(buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   });
+
+  it('6. returns 409 if transcription job is not yet completed', async () => {
+    vi.spyOn(authMiddleware, 'authenticateRequest').mockResolvedValue({
+      uid: 'user-authorized-01',
+      email: 'user@test.com',
+    });
+    mockRepo.findById.mockResolvedValue({
+      ...mockJob,
+      status: 'processing',
+    });
+
+    const req = new NextRequest(
+      'http://localhost:3000/api/transcriptions/job-report-test-01/report?format=pdf'
+    );
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-report-test-01' }) });
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe('Relatório disponível após a conclusão do processamento.');
+  });
 });

@@ -244,4 +244,103 @@ describe('GET /api/transcriptions/[id]/media (Hardened Streaming & Cookie Authen
     const res = await GET(req, { params: Promise.resolve({ id: 'job-user-1' }) });
     expect(res.status).toBe(401);
   });
+
+  it('12. REGRESSÃO: arquivo grande (40 MB) com Range aberto bytes=0- é limitado a MAX_CHUNK_SIZE (4 MiB) em status 206', async () => {
+    // 41,789,165 bytes (same size as the production session failure)
+    const largeSize = 41789165;
+    const largeJob = createTestJob({
+      id: 'job-large-media',
+      audioMetadata: {
+        fileName: 'audiencia-grande.mp4',
+        durationSeconds: 316,
+        mimeType: 'video/mp4',
+        fileSizeBytes: largeSize,
+        storageUri: 'gs://bucket/users/user-1/audiencia-grande.mp4',
+        channels: 2,
+        sampleRateHertz: 48000,
+      },
+    });
+    await repository.save(largeJob);
+
+    const mockLargeFile = {
+      exists: vi.fn().mockResolvedValue([true]),
+      getMetadata: vi.fn().mockResolvedValue([
+        { size: String(largeSize), contentType: 'video/mp4' },
+      ]),
+      createReadStream: vi.fn().mockImplementation(({ start, end }) => {
+        const chunkSize = end - start + 1;
+        return Readable.from(Buffer.alloc(chunkSize));
+      }),
+    };
+
+    vi.mocked(Storage).mockImplementation(function () {
+      return {
+        bucket: vi.fn().mockReturnValue({
+          file: vi.fn().mockReturnValue(mockLargeFile),
+        }),
+      } as unknown as Storage;
+    });
+
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-large-media/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+        Range: 'bytes=0-',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-large-media' }) });
+
+    expect(res.status).toBe(206);
+    const expectedChunkSize = 4 * 1024 * 1024; // 4 MiB
+    expect(res.headers.get('Content-Length')).toBe(String(expectedChunkSize));
+    expect(res.headers.get('Content-Range')).toBe(`bytes 0-${expectedChunkSize - 1}/${largeSize}`);
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+  });
+
+  it('13. REGRESSÃO: arquivo grande (> 4 MiB) sem Range retorna 206 com primeiro chunk seguro de 4 MiB', async () => {
+    const largeSize = 41789165;
+    const largeJob = createTestJob({
+      id: 'job-large-media-norange',
+      audioMetadata: {
+        fileName: 'audiencia-grande.mp4',
+        durationSeconds: 316,
+        mimeType: 'video/mp4',
+        fileSizeBytes: largeSize,
+        storageUri: 'gs://bucket/users/user-1/audiencia-grande.mp4',
+        channels: 2,
+        sampleRateHertz: 48000,
+      },
+    });
+    await repository.save(largeJob);
+
+    const mockLargeFile = {
+      exists: vi.fn().mockResolvedValue([true]),
+      getMetadata: vi.fn().mockResolvedValue([
+        { size: String(largeSize), contentType: 'video/mp4' },
+      ]),
+      createReadStream: vi.fn().mockImplementation(({ start, end }) => {
+        const chunkSize = end - start + 1;
+        return Readable.from(Buffer.alloc(chunkSize));
+      }),
+    };
+
+    vi.mocked(Storage).mockImplementation(function () {
+      return {
+        bucket: vi.fn().mockReturnValue({
+          file: vi.fn().mockReturnValue(mockLargeFile),
+        }),
+      } as unknown as Storage;
+    });
+
+    const req = new NextRequest('http://localhost:3000/api/transcriptions/job-large-media-norange/media', {
+      headers: {
+        cookie: '__session=valid-user-1-cookie',
+      },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: 'job-large-media-norange' }) });
+
+    expect(res.status).toBe(206);
+    const expectedChunkSize = 4 * 1024 * 1024; // 4 MiB
+    expect(res.headers.get('Content-Length')).toBe(String(expectedChunkSize));
+    expect(res.headers.get('Content-Range')).toBe(`bytes 0-${expectedChunkSize - 1}/${largeSize}`);
+  });
 });

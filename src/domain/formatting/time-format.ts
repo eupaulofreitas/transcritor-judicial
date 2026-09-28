@@ -43,3 +43,25 @@ export function isGenericSpeakerName(
   return false;
 }
 
+/**
+ * Formats a Date or timestamp string consistently into America/Cuiaba timezone (UTC-4)
+ * ensuring exact alignment between UI and server-side reports.
+ */
+export function formatDateTimeCuiaba(date: Date | string | number | null | undefined): string {
+  if (!date) return '—';
+  try {
+    const d = typeof date === 'object' && date instanceof Date ? date : new Date(date);
+    if (isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Cuiaba',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(d);
+  } catch {
+    return new Date(date).toLocaleString('pt-BR');
+  }
+}

@@ -29,6 +29,17 @@ export function getAdminAuth(): Auth {
   return getAuth(getAdminApp());
 }
 
+let adminFirestoreInstance: Firestore | null = null;
+
 export function getAdminFirestore(): Firestore {
-  return getFirestore(getAdminApp());
+  if (!adminFirestoreInstance) {
+    const db = getFirestore(getAdminApp());
+    try {
+      db.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Ignore if settings were already initialized in this process
+    }
+    adminFirestoreInstance = db;
+  }
+  return adminFirestoreInstance;
 }

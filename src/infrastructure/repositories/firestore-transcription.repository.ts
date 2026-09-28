@@ -31,7 +31,33 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       }
     }
 
-    const firestoreData: Record<string, unknown> = {
+    const sanitizeFirestoreData = <T>(obj: T): T => {
+      if (obj === null || obj === undefined) {
+        return null as unknown as T;
+      }
+      if (Array.isArray(obj)) {
+        return obj.map((item) => sanitizeFirestoreData(item)) as unknown as T;
+      }
+      if (typeof obj === 'object') {
+        if (
+          obj instanceof Timestamp ||
+          obj instanceof Date ||
+          ('_methodName' in (obj as Record<string, unknown>))
+        ) {
+          return obj;
+        }
+        const clean: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+          if (value !== undefined) {
+            clean[key] = sanitizeFirestoreData(value);
+          }
+        }
+        return clean as T;
+      }
+      return obj;
+    };
+
+    const firestoreData: Record<string, unknown> = sanitizeFirestoreData({
       id: data.id,
       userId: data.userId,
       title: data.title,
@@ -42,7 +68,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       eventDate: data.eventDate ?? null,
       audioMetadata: data.audioMetadata ?? null,
       diarizationConfig: data.diarizationConfig,
-      result: data.result ?? null,
+      result: data.result ? sanitizeFirestoreData(data.result) : null,
       progress: data.progress
         ? {
             ...data.progress,
@@ -58,7 +84,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       visualDescriptionStatus: data.visualDescriptionStatus ?? null,
       createdAt: Timestamp.fromDate(data.createdAt),
       updatedAt: FieldValue.serverTimestamp(),
-    };
+    });
 
 
     const subOps: Array<{ ref: FirebaseFirestore.DocumentReference; data: unknown }> = [];
@@ -110,7 +136,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
         for (const speaker of data.result.speakers) {
           subOps.push({
             ref: docRef.collection('speakers').doc(speaker.speakerId),
-            data: speaker,
+            data: sanitizeFirestoreData(speaker),
           });
         }
       }
@@ -119,7 +145,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
         for (const segment of data.result.segments) {
           subOps.push({
             ref: docRef.collection('blocks').doc(segment.id),
-            data: segment,
+            data: sanitizeFirestoreData(segment),
           });
         }
       }

@@ -732,13 +732,29 @@ export class ProcessTranscriptionTaskUseCase {
     } catch (saveErr) {
       logStructured({
         severity: 'WARNING',
-        message: 'Falha ao persistir status de falha no repositório',
+        message: 'Falha ao persistir status de falha no repositório; tentando fallback sem result',
         transcriptionId: job.id,
         error: {
           name: saveErr instanceof Error ? saveErr.name : 'SaveError',
           message: saveErr instanceof Error ? saveErr.message : String(saveErr),
         },
       });
+
+      try {
+        // Fallback: strip result so any unexpected serialization issue doesn't freeze the job in processing
+        (job as unknown as { _result?: unknown })._result = null;
+        await this.repository.save(job);
+      } catch (fallbackErr) {
+        logStructured({
+          severity: 'ERROR',
+          message: 'Falha crítica ao persistir status terminal de falha',
+          transcriptionId: job.id,
+          error: {
+            name: fallbackErr instanceof Error ? fallbackErr.name : 'FatalSaveError',
+            message: fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr),
+          },
+        });
+      }
     }
   }
 }

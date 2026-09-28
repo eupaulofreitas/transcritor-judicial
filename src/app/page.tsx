@@ -23,6 +23,7 @@ import {
   Ban,
   KeyRound,
   Video,
+  Check,
 } from 'lucide-react';
 import { TranscriptionJobProps, Speaker, TranscriptSegment } from '@/domain/entities/transcription-job';
 import { TranscriptionType, TranscriptionStatus } from '@/domain/enums/transcription-enums';
@@ -36,6 +37,7 @@ import {
   buildTranscriptionReportData,
   formatTranscriptOnlyPlainText,
   isGenericSpeakerName,
+  formatDateTimeCuiaba,
 } from '@/domain/report/transcription-report.dto';
 
 const STAGE_LABELS: Record<string, string> = {
@@ -1024,7 +1026,7 @@ export default function DashboardPage() {
                         {STATUS_LABELS[job.status] || job.status}
                       </span>
                       <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                        {new Date(job.createdAt).toLocaleDateString('pt-BR')}
+                        {formatDateTimeCuiaba(job.createdAt)}
                       </span>
                     </div>
                     <h3
@@ -1558,26 +1560,50 @@ export default function DashboardPage() {
                       })}
                     </div>
 
-                    <button
-                      id="btn-open-speaker-modal"
-                      onClick={() => setIsSpeakerModalOpen(true)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '6px 12px',
-                        background: 'rgba(99, 102, 241, 0.15)',
-                        border: '1px solid rgba(99, 102, 241, 0.3)',
-                        borderRadius: '6px',
-                        color: '#c7d2fe',
-                        fontSize: '0.74rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <UserCheck size={13} />
-                      Gerenciar Falantes
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <button
+                        id="btn-copy-transcript-tab"
+                        onClick={handleCopyTranscript}
+                        title="Copiar transcrição com falantes e timestamps cronológicos"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '6px 12px',
+                          background: copied ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+                          border: copied ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(255, 255, 255, 0.12)',
+                          borderRadius: '6px',
+                          color: copied ? '#4ade80' : '#f8fafc',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {copied ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copied ? 'Copiado!' : 'Copiar Transcrição'}</span>
+                      </button>
+
+                      <button
+                        id="btn-open-speaker-modal"
+                        onClick={() => setIsSpeakerModalOpen(true)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '6px 12px',
+                          background: 'rgba(99, 102, 241, 0.15)',
+                          border: '1px solid rgba(99, 102, 241, 0.3)',
+                          borderRadius: '6px',
+                          color: '#c7d2fe',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <UserCheck size={13} />
+                        Gerenciar Falantes
+                      </button>
+                    </div>
                   </div>
                 )}
 

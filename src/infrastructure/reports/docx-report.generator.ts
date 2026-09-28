@@ -456,23 +456,23 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
   }
 
   // Section E: Trechos para Revisão
-  if (data.reviewItems.length > 0) {
-    children.push(
-      new Paragraph({
-        heading: HeadingLevel.HEADING_2,
-        spacing: { before: 300, after: 120 },
-        children: [
-          new TextRun({
-            text: 'E. TRECHOS PARA REVISÃO HUMANA',
-            font: 'Arial',
-            size: 24,
-            bold: true,
-            color: 'B45309', // Amber
-          }),
-        ],
-      })
-    );
+  children.push(
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      spacing: { before: 300, after: 120 },
+      children: [
+        new TextRun({
+          text: 'E. TRECHOS PARA REVISÃO HUMANA',
+          font: 'Arial',
+          size: 24,
+          bold: true,
+          color: 'B45309', // Amber
+        }),
+      ],
+    })
+  );
 
+  if (data.reviewItems.length > 0) {
     for (const item of data.reviewItems) {
       children.push(
         new Paragraph({
@@ -497,6 +497,21 @@ export async function generateDocxReport(data: TranscriptionReportData): Promise
         })
       );
     }
+  } else {
+    children.push(
+      new Paragraph({
+        spacing: { after: 140 },
+        children: [
+          new TextRun({
+            text: 'Nenhum trecho marcado para revisão.',
+            font: 'Arial',
+            size: 20,
+            italics: true,
+            color: '64748B',
+          }),
+        ],
+      })
+    );
   }
 
   // Section F: Observação Obrigatória Legal

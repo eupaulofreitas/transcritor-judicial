@@ -3,9 +3,15 @@ import {
   formatTimeDisplay,
   formatTimestampFull,
   isGenericSpeakerName,
+  formatDateTimeCuiaba,
 } from '@/domain/formatting/time-format';
 
-export { formatTimeDisplay, formatTimestampFull, isGenericSpeakerName };
+export {
+  formatTimeDisplay,
+  formatTimestampFull,
+  isGenericSpeakerName,
+  formatDateTimeCuiaba,
+};
 
 export const LEGAL_DISCLAIMER_NOTICE =
   'A transcrição foi produzida automaticamente e pode exigir conferência humana, especialmente em trechos ambíguos, nomes próprios, números, horários e valores.';
@@ -114,10 +120,10 @@ function formatBytes(bytes: number): string {
 
 export function buildTranscriptionReportData(job: TranscriptionJobProps): TranscriptionReportData {
   const durationSecs = job.audioMetadata?.durationSeconds ?? 0;
-  const createdDate = new Date(job.createdAt).toLocaleString('pt-BR');
+  const createdDate = formatDateTimeCuiaba(job.createdAt);
   const completedDate =
     job.status === 'completed'
-      ? new Date(job.updatedAt).toLocaleString('pt-BR')
+      ? formatDateTimeCuiaba(job.updatedAt)
       : null;
 
   const rawSpeakers = job.result?.speakers || [];
@@ -325,14 +331,16 @@ export function formatReportPlainText(data: TranscriptionReportData): string {
   }
   parts.push('');
 
+  parts.push('E. TRECHOS PARA REVISÃO');
+  parts.push('--------------------------------------------------');
   if (data.reviewItems.length > 0) {
-    parts.push('E. TRECHOS PARA REVISÃO');
-    parts.push('--------------------------------------------------');
     for (const r of data.reviewItems) {
       parts.push(`[${r.timeRangeFormatted}] ${r.speakerName}: "${r.text}"`);
     }
-    parts.push('');
+  } else {
+    parts.push('Nenhum trecho marcado para revisão.');
   }
+  parts.push('');
 
   parts.push('F. OBSERVAÇÃO SOBRE TRANSCRIÇÃO AUTOMÁTICA');
   parts.push('--------------------------------------------------');

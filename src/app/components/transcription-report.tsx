@@ -2,9 +2,6 @@
 
 import React, { useState, useMemo } from 'react';
 import {
-  Copy,
-  Printer,
-  Check,
   ChevronDown,
   ChevronRight,
   ShieldCheck,
@@ -16,8 +13,6 @@ import {
 import { TranscriptionJobProps } from '@/domain/entities/transcription-job';
 import {
   buildTranscriptionReportData,
-  formatReportPlainText,
-  formatTranscriptOnlyPlainText,
   buildReportFileName,
 } from '@/domain/report/transcription-report.dto';
 
@@ -27,31 +22,18 @@ interface TranscriptionReportProps {
 }
 
 export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
-  const [copiedTranscript, setCopiedTranscript] = useState(false);
-  const [copiedFullReport, setCopiedFullReport] = useState(false);
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [technicalOpen, setTechnicalOpen] = useState(false);
 
-  // Single canonical report model for UI, export, and clipboard
+  const isCompleted = job.status === 'completed';
+
+  // Single canonical report model for UI and export
   const reportData = useMemo(() => buildTranscriptionReportData(job), [job]);
 
-  const handleCopyTranscript = () => {
-    const text = formatTranscriptOnlyPlainText(reportData);
-    navigator.clipboard.writeText(text);
-    setCopiedTranscript(true);
-    setTimeout(() => setCopiedTranscript(false), 2500);
-  };
-
-  const handleCopyFullReport = () => {
-    const text = formatReportPlainText(reportData);
-    navigator.clipboard.writeText(text);
-    setCopiedFullReport(true);
-    setTimeout(() => setCopiedFullReport(false), 2500);
-  };
-
   const handleDownloadDocx = async () => {
+    if (!isCompleted) return;
     setIsDownloadingDocx(true);
     setDownloadError(null);
     try {
@@ -82,6 +64,7 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
   };
 
   const handleDownloadPdf = async () => {
+    if (!isCompleted) return;
     setIsDownloadingPdf(true);
     setDownloadError(null);
     try {
@@ -109,10 +92,6 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
     } finally {
       setIsDownloadingPdf(false);
     }
-  };
-
-  const handlePrint = () => {
-    window.print();
   };
 
   return (
@@ -150,26 +129,48 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
           </h2>
         </div>
 
-        {/* Action Buttons */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+        {/* Action Buttons: Only DOCX and PDF */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+          {!isCompleted && (
+            <div
+              id="report-not-completed-badge"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 12px',
+                borderRadius: '6px',
+                background: 'rgba(234, 179, 8, 0.12)',
+                border: '1px solid rgba(234, 179, 8, 0.25)',
+                color: '#fde047',
+                fontSize: '0.8rem',
+                fontWeight: 500,
+              }}
+            >
+              <AlertCircle size={15} />
+              <span>Relatório disponível após a conclusão do processamento.</span>
+            </div>
+          )}
+
           {/* Download DOCX */}
           <button
             id="btn-download-docx"
             onClick={handleDownloadDocx}
-            disabled={isDownloadingDocx}
-            title="Baixar Relatório em formato Word (.docx editável)"
+            disabled={!isCompleted || isDownloadingDocx}
+            title={isCompleted ? 'Baixar Relatório em formato Word (.docx editável)' : 'Relatório disponível após a conclusão do processamento.'}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              background: 'rgba(59, 130, 246, 0.15)',
-              border: '1px solid rgba(59, 130, 246, 0.35)',
+              background: !isCompleted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(59, 130, 246, 0.15)',
+              border: !isCompleted ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid rgba(59, 130, 246, 0.35)',
               borderRadius: '6px',
-              padding: '7px 12px',
-              color: '#93c5fd',
+              padding: '7px 14px',
+              color: !isCompleted ? '#64748b' : '#93c5fd',
               fontSize: '0.8rem',
               fontWeight: 600,
-              cursor: isDownloadingDocx ? 'not-allowed' : 'pointer',
+              cursor: !isCompleted || isDownloadingDocx ? 'not-allowed' : 'pointer',
+              opacity: !isCompleted ? 0.6 : 1,
               transition: 'background 0.15s ease',
             }}
           >
@@ -181,95 +182,26 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
           <button
             id="btn-download-pdf"
             onClick={handleDownloadPdf}
-            disabled={isDownloadingPdf}
-            title="Baixar Relatório Oficial em PDF"
+            disabled={!isCompleted || isDownloadingPdf}
+            title={isCompleted ? 'Baixar Relatório Oficial em PDF' : 'Relatório disponível após a conclusão do processamento.'}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              background: 'rgba(239, 68, 68, 0.15)',
-              border: '1px solid rgba(239, 68, 68, 0.35)',
+              background: !isCompleted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(239, 68, 68, 0.15)',
+              border: !isCompleted ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid rgba(239, 68, 68, 0.35)',
               borderRadius: '6px',
-              padding: '7px 12px',
-              color: '#fca5a5',
+              padding: '7px 14px',
+              color: !isCompleted ? '#64748b' : '#fca5a5',
               fontSize: '0.8rem',
               fontWeight: 600,
-              cursor: isDownloadingPdf ? 'not-allowed' : 'pointer',
+              cursor: !isCompleted || isDownloadingPdf ? 'not-allowed' : 'pointer',
+              opacity: !isCompleted ? 0.6 : 1,
               transition: 'background 0.15s ease',
             }}
           >
             <Download size={15} />
             <span>{isDownloadingPdf ? 'Gerando PDF...' : 'Baixar PDF'}</span>
-          </button>
-
-          {/* Copy Transcript (with timestamps) */}
-          <button
-            id="btn-copy-transcript"
-            onClick={handleCopyTranscript}
-            title="Copiar transcrição com falantes e timestamps cronológicos"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              background: copiedTranscript ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-              border: copiedTranscript ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(255, 255, 255, 0.12)',
-              borderRadius: '6px',
-              padding: '7px 12px',
-              color: copiedTranscript ? '#4ade80' : '#f8fafc',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            {copiedTranscript ? <Check size={15} /> : <Copy size={15} />}
-            <span>{copiedTranscript ? 'Copiado!' : 'Copiar Transcrição'}</span>
-          </button>
-
-          {/* Copy Full Report */}
-          <button
-            id="btn-copy-full-report"
-            onClick={handleCopyFullReport}
-            title="Copiar relatório completo com metadados e observações legais"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              background: copiedFullReport ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '6px',
-              padding: '7px 12px',
-              color: copiedFullReport ? '#4ade80' : '#cbd5e1',
-              fontSize: '0.78rem',
-              fontWeight: 500,
-              cursor: 'pointer',
-            }}
-          >
-            {copiedFullReport ? <Check size={14} /> : <Copy size={14} />}
-            <span>{copiedFullReport ? 'Copiado!' : 'Copiar Relatório'}</span>
-          </button>
-
-          {/* Print */}
-          <button
-            id="btn-print-report"
-            onClick={handlePrint}
-            title="Imprimir visualização da página"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-              border: 'none',
-              borderRadius: '6px',
-              padding: '7px 14px',
-              color: '#ffffff',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(99, 102, 241, 0.3)',
-            }}
-          >
-            <Printer size={15} />
-            <span>Imprimir</span>
           </button>
         </div>
       </div>
@@ -500,12 +432,56 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
         </div>
       </section>
 
-      {/* D. Trechos para Revisão */}
-      {reportData.reviewItems.length > 0 && (
-        <section>
-          <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '10px' }}>
-            D. Trechos para Revisão Humana
-          </h3>
+      {/* D. Descrição Visual da Gravação */}
+      <section>
+        <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '10px' }}>
+          D. Descrição Visual da Gravação
+        </h3>
+        {reportData.visualEvents && reportData.visualEvents.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {reportData.visualEvents.map((ve, idx) => (
+              <div
+                key={idx}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  border: ve.needsReview ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid rgba(255, 255, 255, 0.06)',
+                  borderRadius: '8px',
+                  padding: '12px 16px',
+                  fontSize: '0.82rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                  <span style={{ fontFamily: 'monospace', color: '#a5b4fc', fontWeight: 600 }}>
+                    [{ve.timeRangeFormatted}]
+                  </span>
+                  {ve.needsReview && (
+                    <span style={{ color: '#f59e0b', fontSize: '0.72rem', background: 'rgba(245, 158, 11, 0.15)', padding: '2px 6px', borderRadius: '4px' }}>
+                      Requer Revisão
+                    </span>
+                  )}
+                </div>
+                <div style={{ color: '#e2e8f0' }}>{ve.description}</div>
+                {ve.visibleText && (
+                  <div style={{ color: '#94a3b8', fontStyle: 'italic', marginTop: '4px' }}>
+                    Texto legível na tela: &ldquo;{ve.visibleText}&rdquo;
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ padding: '12px 16px', color: '#64748b', fontStyle: 'italic', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.06)', fontSize: '0.82rem' }}>
+            Nenhuma descrição visual registrada ou solicitada para esta gravação.
+          </div>
+        )}
+      </section>
+
+      {/* E. Trechos para Revisão */}
+      <section>
+        <h3 style={{ fontSize: '0.88rem', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', marginBottom: '10px' }}>
+          E. Trechos para Revisão Humana
+        </h3>
+        {reportData.reviewItems.length > 0 ? (
           <div
             style={{
               background: 'rgba(245, 158, 11, 0.05)',
@@ -527,10 +503,24 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
               </div>
             ))}
           </div>
-        </section>
-      )}
+        ) : (
+          <div
+            style={{
+              background: 'rgba(255, 255, 255, 0.02)',
+              border: '1px solid rgba(255, 255, 255, 0.06)',
+              borderRadius: '8px',
+              padding: '12px 16px',
+              fontSize: '0.82rem',
+              color: '#94a3b8',
+              fontStyle: 'italic',
+            }}
+          >
+            Nenhum trecho marcado para revisão.
+          </div>
+        )}
+      </section>
 
-      {/* E. Observação Legal Obrigatória */}
+      {/* F. Observação Legal Obrigatória */}
       <section
         style={{
           background: 'rgba(99, 102, 241, 0.08)',
@@ -540,14 +530,14 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
         }}
       >
         <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: '#a5b4fc', textTransform: 'uppercase', margin: '0 0 6px 0' }}>
-          E. Observação Legal Obrigatória
+          F. Observação Legal Obrigatória
         </h4>
         <p style={{ margin: 0, fontSize: '0.82rem', lineHeight: '1.5', color: '#cbd5e1', fontStyle: 'italic' }}>
           {reportData.mandatoryNotice}
         </p>
       </section>
 
-      {/* F. Metadados Técnicos (Collapsible) */}
+      {/* G. Metadados Técnicos (Collapsible) */}
       <section style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '16px' }}>
         <button
           onClick={() => setTechnicalOpen((prev) => !prev)}
@@ -565,7 +555,7 @@ export function TranscriptionReport({ job, token }: TranscriptionReportProps) {
           }}
         >
           {technicalOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          <span>F. Metadados Técnicos (Auditoria e Nuvem)</span>
+          <span>G. Metadados Técnicos (Auditoria e Nuvem)</span>
         </button>
 
         {technicalOpen && (

@@ -126,6 +126,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const totalSize = parseInt(String(metadata.size ?? '0'), 10);
     const contentType = metadata.contentType || job.audioMetadata.mimeType || 'audio/mpeg';
 
+    const MAX_CHUNK_SIZE = 4 * 1024 * 1024; // 4 MiB (safe for Cloud Run / Firebase Hosting 32 MB response limit)
     const rangeHeader = request.headers.get('range');
 
     if (rangeHeader && totalSize > 0) {
@@ -134,9 +135,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
       if (matches) {
         const start = parseInt(matches[1], 10);
-        const end = matches[2] ? parseInt(matches[2], 10) : totalSize - 1;
+        const requestedEnd = matches[2] ? parseInt(matches[2], 10) : totalSize - 1;
+        // Cap chunk to MAX_CHUNK_SIZE to prevent Cloud Run 500 error: "Response size was too large"
+        const end = Math.min(requestedEnd, start + MAX_CHUNK_SIZE - 1, totalSize - 1);
 
-        if (start >= totalSize || end >= totalSize || start > end) {
+        if (start >= totalSize || start > end) {
           return new NextResponse(null, {
             status: 416,
             headers: {
@@ -162,7 +165,26 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    // Full stream (status 200)
+    // Full stream: if totalSize exceeds MAX_CHUNK_SIZE, stream first chunk as 206 to prevent Cloud Run 32 MB limit error
+    if (totalSize > MAX_CHUNK_SIZE) {
+      const end = MAX_CHUNK_SIZE - 1;
+      const chunkSize = end + 1;
+      const nodeStream = file.createReadStream({ start: 0, end });
+      const webStream = Readable.toWeb(nodeStream) as ReadableStream;
+
+      return new NextResponse(webStream, {
+        status: 206,
+        headers: {
+          'Content-Range': `bytes 0-${end}/${totalSize}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(chunkSize),
+          'Content-Type': contentType,
+          'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+        },
+      });
+    }
+
+    // Small files (< MAX_CHUNK_SIZE) can be served with status 200
     const nodeStream = file.createReadStream();
     const webStream = Readable.toWeb(nodeStream) as ReadableStream;
 

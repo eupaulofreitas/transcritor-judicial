@@ -52,6 +52,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
+    if (job.status !== 'completed') {
+      return NextResponse.json(
+        { error: 'Relatório disponível após a conclusão do processamento.' },
+        { status: 409 }
+      );
+    }
+
     const jobProps =
       'toJSON' in job && typeof (job as { toJSON?: () => unknown }).toJSON === 'function'
         ? ((job as { toJSON: () => unknown }).toJSON() as TranscriptionJobProps)

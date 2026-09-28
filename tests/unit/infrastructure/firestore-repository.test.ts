@@ -320,4 +320,73 @@ describe('FirestoreTranscriptionRepository', () => {
     expect(commitCount).toBe(0);
     expect(mockBatch.commit).not.toHaveBeenCalled();
   });
+
+  it('REGRESSÃO: sanitiza campos opcionais undefined em visualEvents (como visibleText) impedindo erro do Firestore', async () => {
+    let capturedData: Record<string, unknown> | null = null;
+    const mockDocRef = {
+      collection: vi.fn(() => ({
+        listDocuments: vi.fn(async () => []),
+      })),
+    };
+
+    const mockBatch = {
+      set: vi.fn((_ref: unknown, data: unknown) => {
+        capturedData = data as Record<string, unknown>;
+      }),
+      commit: vi.fn(async () => {}),
+    };
+
+    const mockDb = {
+      collection: vi.fn(() => ({
+        doc: vi.fn(() => mockDocRef),
+      })),
+      batch: vi.fn(() => mockBatch),
+    } as unknown as Firestore;
+
+    const repository = new FirestoreTranscriptionRepository(mockDb);
+
+    const jobWithUndefinedVisualEvent = new TranscriptionJob({
+      id: 'job-undefined-visual-test',
+      userId: 'user-undefined-test',
+      title: 'Audiência de Instrução - Valmor X Marcos',
+      type: 'hearing',
+      status: 'completed',
+      audioMetadata: null,
+      diarizationConfig: {
+        languageCode: 'pt-BR',
+        enableSpeakerDiarization: true,
+        minSpeakers: 1,
+        maxSpeakers: 2,
+      },
+      includeVisualDescription: true,
+      visualDescriptionStatus: 'completed',
+      result: {
+        fullText: 'Texto com descrição visual.',
+        speakers: [],
+        segments: [],
+        visualEvents: [
+          {
+            startTimeSeconds: 10,
+            endTimeSeconds: 15,
+            description: 'Juiz consulta processo no monitor',
+            needsReview: false,
+            visibleText: undefined, // OPTIONAL FIELD THAT CRASHED PRODUCTION
+          },
+        ],
+      },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await repository.save(jobWithUndefinedVisualEvent);
+
+    expect(mockBatch.commit).toHaveBeenCalled();
+    expect(capturedData).not.toBeNull();
+    const resultObj = (capturedData as unknown as Record<string, unknown>).result as Record<string, unknown>;
+    expect(resultObj).toBeDefined();
+    const events = resultObj.visualEvents as Array<Record<string, unknown>>;
+    expect(events.length).toBe(1);
+    // CRITICAL: visibleText MUST NOT be undefined in the saved object
+    expect('visibleText' in events[0] && events[0].visibleText === undefined).toBe(false);
+  });
 });
