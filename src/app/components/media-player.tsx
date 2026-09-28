@@ -72,11 +72,15 @@ export function MediaPlayer({
 
   // ── Seek: handle external seek requests (timestamp click)
   useEffect(() => {
-    if (seekTime !== undefined && seekTime !== null && mediaRef.current && mediaReady) {
+    if (seekTime !== undefined && seekTime !== null && mediaRef.current) {
       mediaRef.current.currentTime = seekTime;
-      mediaRef.current.play().catch(() => {});
+      mediaRef.current.play().catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.warn('Seek play caught:', err);
+        }
+      });
     }
-  }, [seekTime, seekNonce, mediaReady]);
+  }, [seekTime, seekNonce]);
 
   // ── Auto-stop: track endTime in ref so it's available in timeupdate without stale closure
   useEffect(() => {
@@ -109,8 +113,12 @@ export function MediaPlayer({
           setErrorMessage(null);
         })
         .catch(async (err) => {
-          console.error('Falha ao reproduzir mídia:', err);
           setIsPlaying(false);
+          // Ignore AbortError: play() was intentionally interrupted by pause()
+          if (err && (err.name === 'AbortError' || err.code === 20)) {
+            return;
+          }
+          console.error('Falha ao reproduzir mídia:', err);
           // Probe session to differentiate auth failure from network error
           try {
             const check = await fetch('/api/auth/session', { method: 'GET' });
