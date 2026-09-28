@@ -359,8 +359,10 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
 
     // ── 11. SESSÃO CANCELÁVEL E PERSISTÊNCIA DE CANCELAMENTO ───────────────────
     console.log('11. Testando criação de sessão cancelável e persistência pós-reload...');
-    // Create a new session via API in queued/processing state
-    const cancelJobRef = await db.collection('transcriptions').add({
+    const cancelJobRef = db.collection('transcriptions').doc();
+    const cancelJobId = cancelJobRef.id;
+    await cancelJobRef.set({
+      id: cancelJobId,
       userId: owner.uid,
       title: 'Sessão Teste de Cancelamento Persistente',
       type: 'hearing',
@@ -371,10 +373,15 @@ test.describe('Transcritor Judicial - E2E Autônomo Consolidado em Produção', 
       storageUri: 'gs://transcritor-adv-paulo-transcriptions/cancel_test.mp4',
       includeVisualDescription: false,
       cancellationRequested: false,
+      diarizationConfig: {
+        languageCode: 'pt-BR',
+        enableSpeakerDiarization: true,
+        minSpeakers: 1,
+        maxSpeakers: 6,
+      },
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    const cancelJobId = cancelJobRef.id;
     createdJobIds.push(cancelJobId);
 
     // Cancel the session via DELETE endpoint

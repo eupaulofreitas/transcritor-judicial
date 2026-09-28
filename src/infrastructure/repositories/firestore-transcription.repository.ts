@@ -198,7 +198,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
       return null;
     }
 
-    return this.mapDocToEntity(data);
+    return this.mapDocToEntity(data, snapshot.id);
   }
 
   public async findAll(
@@ -222,7 +222,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
     query = query.orderBy('createdAt', 'desc');
 
     const snapshot = await query.get();
-    let allItems = snapshot.docs.map(doc => this.mapDocToEntity(doc.data()));
+    let allItems = snapshot.docs.map(doc => this.mapDocToEntity(doc.data(), doc.id));
 
     if (filter?.search) {
       const q = filter.search.toLowerCase();
@@ -274,7 +274,7 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
     await docRef.delete();
   }
 
-  private mapDocToEntity(data: FirebaseFirestore.DocumentData): TranscriptionJob {
+  private mapDocToEntity(data: FirebaseFirestore.DocumentData, docId?: string): TranscriptionJob {
     const createdAt =
       data.createdAt instanceof Timestamp
         ? data.createdAt.toDate()
@@ -308,16 +308,21 @@ export class FirestoreTranscriptionRepository implements TranscriptionRepository
     }
 
     const props: TranscriptionJobProps = {
-      id: data.id,
+      id: data.id || docId || '',
       userId: data.userId,
-      title: data.title,
-      type: data.type,
-      status: data.status,
+      title: data.title || 'Sessão sem título',
+      type: data.type || 'hearing',
+      status: data.status || 'uploaded',
       caseReference: data.caseReference ?? null,
       context: data.context ?? null,
       eventDate: data.eventDate ?? null,
       audioMetadata: data.audioMetadata ?? null,
-      diarizationConfig: data.diarizationConfig,
+      diarizationConfig: data.diarizationConfig ?? {
+        languageCode: 'pt-BR',
+        enableSpeakerDiarization: true,
+        minSpeakers: 1,
+        maxSpeakers: 6,
+      },
       result: data.result ?? null,
       progress,
       cancellationRequested: data.cancellationRequested ?? false,
